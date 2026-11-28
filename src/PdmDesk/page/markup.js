@@ -18,8 +18,8 @@
 //   or { type: 'callout', page, rect, point: [x, y] (where its arrow points), text }; each with color: '#rrggbb' (the swatch picked)
 (function () {
   const RED = '#d91a1a', SVG = 'http://www.w3.org/2000/svg';
-  // Grant's swatches (28 Nov): red first (the default), then blue, green, magenta, black. The pick is kept per browser.
-  const COLOURS = [['#d91a1a', 'Red'], ['#1f5fd6', 'Blue'], ['#1a8f3c', 'Green'], ['#c21bb5', 'Magenta'], ['#111111', 'Black']];
+  // Grant's swatches (28 Nov): red first (the default), then orange, blue, green, magenta, black. The pick is kept per browser.
+  const COLOURS = [['#d91a1a', 'Red'], ['#f07c00', 'Orange'], ['#1f5fd6', 'Blue'], ['#1a8f3c', 'Green'], ['#c21bb5', 'Magenta'], ['#111111', 'Black']];
   const ci = c => Math.max(0, COLOURS.findIndex(x => x[0] === c));
   const translucent = (c, a) => `rgba(${parseInt(c.slice(1, 3), 16)},${parseInt(c.slice(3, 5), 16)},${parseInt(c.slice(5, 7), 16)},${a})`;
   const css = `

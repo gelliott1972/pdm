@@ -16,6 +16,39 @@
   - Bolts 1 mm with the holes. Then the LS-08A-11 export.
   - Then the end-cap survey: SwGrout endcaps over C:\PDM-work\endcaps-tubes.txt, 94 parts, read-only.
   - Then D (APEX-A128).
+- 28 Nov: B checked in (06:12Z), A33 (07:01 -> 06:54Z, SHS-6 suppressed in SAE_END), A136 checked in (07:47Z). Then the LS-08A-11 export, the plain stair exports (LS-08A-07 at 06:54:31Z, LS-08BC-07 at 27 Nov 07:01:35Z), then D.
+- D CHANGED by APEX-A147 (Grant): 16 mm, NOT 15. The head pair stack is 16+5+16 = 37, so posts AND kick braces (anything topped by a pair) are 12 shorter at the top (PL-383+...). Splice PLP-20 16, so header segments are 6 shorter at each splice. Configuration names and descriptions say x16; the PartNos stay (LMP-21/22/23, LWP-25, PLP-34/35). Bolts: head M12x60 (new FAST-HEX configuration unless Admin says M12x70), splice M12x55. A145: lean and unattended; record S3 versionIds before editing; full proofs on A-06/A-11, quick checks on the other four; stop on any failure.
+- APEX-A149 (Grant): M12x65 (existing FAST-HEX ISO 4014) at every head-plate pair on the 06 and 11 screens, M12x55 at the splices. Check D in under A145/A126, all 6 together; the note cites A147 and A149.
+- (earlier) D bolts: head pairs modelled with the existing ISO 4014 M12x65 (E's configuration). Do NOT create M12x60 (calc-08a-06: grip 42 with the packer checked at 10). Keep it easy to swap. Nothing checked in until Grant's bolt answer comes through Admin. Splice M12x55. Check in all 6 screens together, only after calc-08a-06's OK comes through Admin. If it hasn't come when the proofs pass, hold and tell Admin.
+- D (APEX-A128), Admin's answers (superseded where A147 differs):
+  - Posts: new PL-385 configurations of the 4 PL-395 ones (new GNRIC-LMP PartNos), switch the LMWs; PL-395 untouched.
+  - Head plates: new 08XXX-PLP configurations PL_200x140x15 and PL_200x140x15-Perpendicular slots (new PartNos); 10 mm stays for the other uses, but pair halves go to 15. Stop if unclear.
+  - PLP-20: 15 in place (fix Description).
+  - Header segments: shortened in place; stop if a non-splice item would move.
+  - Bolts: M12x60 at the head plates, M12x55 at the splices.
+  - List the PartNos before check-in. Mapping: C:\PDM-work\d-map.
+- APEX-A155 (Grant): wireframe gets PLAIN STEP; square-edge only for Revit.
+- APEX-A156 order after D:
+  1. plain LS-08A-06 and LS-08A-11 (tell Admin as each finishes);
+  2. the roof plates (A150/A151), checked in;
+  3. only then the square-edge A-06/A-11 pair for revit-fiona (no rush; Fiona is back Monday afternoon).
+- Queue after D and its exports: APEX-A150 roof plates 16 mm on the 06/11.
+  - 08XXX-HBA-01 and 08X11-HBW-04: 220x220x16 with rebar's 12-hole layout (exact table asked from rebar).
+  - Rebar's layout (28 Nov), from the plate centre with axes parallel to the SHS 120 faces, all holes dia 14:
+    - mains (+/-92, +/-92);
+    - spares (+/-62, +/-92) and (+/-92, +/-62).
+    - The mains move from today's +/-85: check the model first.
+    - HBW-04: confirm a centred 120x120 tube first, and tell rebar if not.
+  - 08X11-DBW-01: 220x300x16; holes later (mains +/-92 x +/-132, with hilti).
+  - Anchor kits follow the new holes.
+  - APEX-A151 (Grant):
+    - Hold the sleeve bottom: the 08XXX-HBA-01 sleeve tube 6 shorter. Admin's correction: the plate TOP stays at the soffit and the extra 6 goes DOWNWARD, so the plate top and the sleeve bottom are unchanged and the tube is -6. One pass with A150.
+    - Extra proof: the expansion joint is unchanged (spigot overlap; M20 bolts in the 22x40 slots at the same positions; slot centres relative to the sleeve bottom unchanged), and 0 frame movement apart from the plates, holes, tube length and anchor kits.
+    - Check whether 08X11-HBW-04's post holds the same sleeve bottom, and tell Admin.
+  - Estimate sent: about 3-3.5 h, plus 50 min if 102 says shorten.
+- (superseded by A150) Queue after D and its exports (read-only, Admin 28 Nov): LS-08A-11 roof plates for a 15/16 mm question.
+  - Bodies: 08XXX-HBA-01 sleeve roof plate, 08X11-HBW-04 braced-post roof plate, 08X11-DBW-01 brace roof plate.
+  - Report thickness, size, holes, configuration and PartNo, and where-used counts on A/B/C-06 and A/B/C-11, from rebuilt geometry or a fresh STEP.
 - Earlier next: B-04 and C-04 xforms (running), any re-mates there, the floor check (about 12 min each), the 04/07 foot, then check-out and check-in (APEX-A126). After that, D (APEX-A128).
 
 ## 28 Nov (night): weekend E checked in; square-edge exports done

@@ -7,7 +7,8 @@ import glob, hashlib, json, os, subprocess, sys
 def files():
     f = [r'APEX\SC08\_Shared\08XXX-PLP.SLDPRT', r'APEX\SC08\_Shared\08XXX-PLP-20.SLDPRT', r'APEX\GNRIC\GNRIC-LM.SLDPRT',
          r'APEX\SC08\_Shared\MDL-TIE-BEAM-TO-SUBFRAME-BOLTS-08XXX.SLDASM', r'APEX\SC08\_Shared\MDL-TIE-BEAM-ENDPLATE-BOLTS-08XXX.SLDASM',
-         r'APEX\SC08\LS-08X-06\_Shared\08X06-LMW.SLDASM', r'APEX\SC08\LS-08X-11\_Shared\08X11-LMW.SLDASM', r'APEX\SC08\LS-08X-11\ShaftB\08B11-LMW-01.SLDASM']
+         r'APEX\SC08\LS-08X-06\_Shared\08X06-LMW.SLDASM', r'APEX\SC08\LS-08X-11\_Shared\08X11-LMW.SLDASM', r'APEX\SC08\LS-08X-11\ShaftB\08B11-LMW-01.SLDASM',
+         r'APEX\SC08\LS-08X-06\_Shared\08X06-SFW-04.SLDPRT', r'APEX\SC08\LS-08X-06\_Shared\08X06-SFW-01.SLDASM']
     for n in ('06', '11'):
         for s in 'ABC':
             d = r'APEX\SC08\LS-08X-%s\Shaft%s' % (n, s)

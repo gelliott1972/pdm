@@ -79,7 +79,7 @@ static class SwGrout
         bool checkedOut = a.Contains("--checked-out");
         a = a.Where(x => x != "--checked-out").ToArray();
         string cmd = a[0], file = Path.GetFullPath(a[1]);
-        bool write = cmd == "setdims" || cmd == "addfixed" || cmd == "todist" || cmd == "matesup" || cmd == "skpt" || cmd == "setmat" || cmd == "movelist" || cmd == "compsup" || (cmd == "movecomp" && !(a.Length > 5 && a[5] == "dry")) || (cmd == "wzdlen" && a.Length > 3) || cmd == "plane" || cmd == "addcfg" || cmd == "setcomp" || (cmd == "eq" && a.Length > 2) || cmd == "gv" || cmd == "feet" || cmd == "delcomp" || cmd == "matedist" || cmd == "rename" || cmd == "props" || cmd == "kitseed" || cmd == "repoint" || cmd == "resave" || cmd == "breaklink" || (cmd == "remate" && !(a.Length > 5 && a[5] == "dry")) || cmd == "kitcfg" || (cmd == "movemates" && !a.Skip(5).Contains("dry")) || cmd == "brace" || cmd == "replcomp" || (cmd == "fixrel" && !(a.Length > 4 && a[4] == "dry")) || cmd == "delinst" || cmd == "renprops" || cmd == "renumber" || cmd == "setprops" || (cmd == "placekits" && !(a.Length > 8 && a[8] == "dry"));
+        bool write = cmd == "setdims" || cmd == "addfixed" || cmd == "todist" || cmd == "matesup" || cmd == "skpt" || cmd == "setmat" || cmd == "movelist" || cmd == "compsup" || cmd == "gvall" || cmd == "eqadd" || (cmd == "movecomp" && !(a.Length > 5 && a[5] == "dry")) || (cmd == "wzdlen" && a.Length > 3) || cmd == "plane" || cmd == "addcfg" || cmd == "setcomp" || (cmd == "eq" && a.Length > 2) || cmd == "gv" || cmd == "feet" || cmd == "delcomp" || cmd == "matedist" || cmd == "rename" || cmd == "props" || cmd == "kitseed" || cmd == "repoint" || cmd == "resave" || cmd == "breaklink" || (cmd == "remate" && !(a.Length > 5 && a[5] == "dry")) || cmd == "kitcfg" || (cmd == "movemates" && !a.Skip(5).Contains("dry")) || cmd == "brace" || cmd == "replcomp" || (cmd == "fixrel" && !(a.Length > 4 && a[4] == "dry")) || cmd == "delinst" || cmd == "renprops" || cmd == "renumber" || cmd == "setprops" || (cmd == "placekits" && !(a.Length > 8 && a[8] == "dry"));
         if (file.StartsWith(@"M:\", StringComparison.OrdinalIgnoreCase) || file.IndexOf("Dropbox", StringComparison.OrdinalIgnoreCase) >= 0 || file.IndexOf(@"\.pdm", StringComparison.OrdinalIgnoreCase) >= 0)
         { Console.Error.WriteLine("REFUSED: never the Dropbox files or .pdm: " + file); return 2; }
         bool inVault = file.StartsWith(@"P:\", StringComparison.OrdinalIgnoreCase) || file.StartsWith(@"C:\PDM\", StringComparison.OrdinalIgnoreCase);
@@ -181,7 +181,7 @@ static class SwGrout
         int type = file.EndsWith(".SLDASM", StringComparison.OrdinalIgnoreCase) ? (int)swDocumentTypes_e.swDocASSEMBLY : (int)swDocumentTypes_e.swDocPART;
         int e = 0, w = 0;
         var t0 = DateTime.Now;
-        string cfgArg = a.Length > 2 && cmd != "plane" && cmd != "feet" && cmd != "delcomp" && cmd != "matedist" && cmd != "props" && cmd != "kitseed" && cmd != "remate" && cmd != "placekits" && cmd != "movemates" && cmd != "fixrel" && cmd != "delinst" && cmd != "renprops" && cmd != "renumber" && cmd != "nearpt" && cmd != "geomcfg" && cmd != "addfixed" && cmd != "todist" && cmd != "matesup" && cmd != "skpt" && cmd != "setmat" && cmd != "movelist" && cmd != "movecomp" && cmd != "wzdlen" && cmd != "snap" && cmd != "snapsel" && cmd != "snapsec" && cmd != "brace" && cmd != "replcomp" ? a[2] : "";
+        string cfgArg = a.Length > 2 && cmd != "plane" && cmd != "feet" && cmd != "delcomp" && cmd != "matedist" && cmd != "props" && cmd != "kitseed" && cmd != "remate" && cmd != "placekits" && cmd != "movemates" && cmd != "fixrel" && cmd != "delinst" && cmd != "renprops" && cmd != "renumber" && cmd != "nearpt" && cmd != "geomcfg" && cmd != "addfixed" && cmd != "todist" && cmd != "matesup" && cmd != "skpt" && cmd != "setmat" && cmd != "movelist" && cmd != "gvall" && cmd != "eqadd" && cmd != "movecomp" && cmd != "wzdlen" && cmd != "snap" && cmd != "snapsel" && cmd != "snapsec" && cmd != "brace" && cmd != "replcomp" ? a[2] : "";
         var doc = sw.OpenDoc6(file, type, (int)(swOpenDocOptions_e.swOpenDocOptions_Silent | swOpenDocOptions_e.swOpenDocOptions_OverrideDefaultLoadLightweight)
             | (write ? 0 : (int)swOpenDocOptions_e.swOpenDocOptions_ReadOnly), (cfgArg == "*" ? "" : cfgArg), ref e, ref w);
         if (doc == null) { Console.WriteLine("FAILED\tcould not open " + file + " (" + e + ")"); return 3; }
@@ -462,6 +462,62 @@ static class SwGrout
                     }
                     else dt.Detach();
                 }
+            }
+            else if (cmd == "sklines")
+            {
+                // sklines <part> <sketch> (read-only, D 28 Nov): every line and point of a sketch, in the sketch's own 2D coordinates (mm)
+                var sk = FeatureNamed(doc, a[2]);
+                if (sk == null) throw new Exception("no sketch " + a[2]);
+                var ske = (Sketch)sk.GetSpecificFeature2();
+                foreach (SketchSegment sg in (object[])ske.GetSketchSegments() ?? new object[0])
+                {
+                    var ln = sg as SketchLine; if (ln == null) continue;
+                    var p0 = (SketchPoint)ln.GetStartPoint2(); var p1 = (SketchPoint)ln.GetEndPoint2();
+                    Console.WriteLine("SEG	" + (sg.ConstructionGeometry ? "constr" : "line") + "	(" + Math.Round(p0.X * 1000, 3).ToString(Inv) + ", " + Math.Round(p0.Y * 1000, 3).ToString(Inv) + ") -> (" + Math.Round(p1.X * 1000, 3).ToString(Inv) + ", " + Math.Round(p1.Y * 1000, 3).ToString(Inv) + ")");
+                }
+            }
+            else if (cmd == "eqadd")
+            {
+                // eqadd <file> "<equation>" ... (D, 28 Nov): add equations for all configurations, e.g. "D7@Tie_Beam_Centerline"="End_Plate_Thickness";
+                // refuses one whose left side already has an equation; rebuild, save only with 0 errors
+                var em = doc.GetEquationMgr();
+                foreach (var eqs in a.Skip(2))
+                {
+                    string lhs = eqs.Split('=')[0].Replace(" ", "");
+                    for (int i = 0; i < em.GetCount(); i++) if (em.Equation[i].Replace(" ", "").StartsWith(lhs + "=")) throw new Exception("already has an equation: " + em.Equation[i]);
+                    int r = em.Add3(em.GetCount(), eqs, true, (int)swInConfigurationOpts_e.swAllConfiguration, null); if (r < 0) r = em.Add2(em.GetCount(), eqs, true);
+                    em.EvaluateAll();
+                    Console.WriteLine("EQ ADDED	" + eqs + "	(result " + r + ")" + (r >= 0 ? "	= " + em.Value[r] : ""));
+                    if (r < 0) rc = 1;
+                }
+                doc.ForceRebuild3(false);
+                int errs = Errors(doc, true);
+                Console.WriteLine("COUNT	errors " + errs);
+                if (rc != 0 || errs > 0) { rc = 1; Console.WriteLine("NOT SAVED	problems above"); }
+                else { bool ok = doc.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref e, ref w); Console.WriteLine(ok ? "SAVED	" + file : "SAVE FAILED	" + e); }
+            }
+            else if (cmd == "gvall")
+            {
+                // gvall <file> <global>=<value> ... (D, 28 Nov): set global variables for ALL configurations (gv's this-configuration
+                // set returns -1 on parts like 08XXX-PLP-20 and the HB-SKEL skeletons), rebuild, save only with 0 errors.
+                var em = doc.GetEquationMgr();
+                foreach (var kv in a.Skip(2))
+                {
+                    var p = kv.Split('=');
+                    int idx = Enumerable.Range(0, em.GetCount()).FirstOrDefault(i => em.Equation[i].Replace(" ", "").StartsWith("\"" + p[0] + "\"="));
+                    if (!em.Equation[idx].Replace(" ", "").StartsWith("\"" + p[0] + "\"=")) throw new Exception("no global " + p[0]);
+                    string old = em.Equation[idx];
+                    int r = em.SetEquationAndConfigurationOption(idx, "\"" + p[0] + "\"= " + p[1], (int)swInConfigurationOpts_e.swAllConfiguration, null);
+                    if (r < 0) { em.Equation[idx] = "\"" + p[0] + "\"= " + p[1]; r = 99; }
+                    em.EvaluateAll();
+                    doc.ForceRebuild3(false);
+                    Console.WriteLine("GLOBAL	(all)	" + old + " -> " + em.Equation[idx] + "	= " + em.Value[idx] + "	(result " + r + ")");
+                    if (Math.Abs(em.Value[idx] - double.Parse(p[1], Inv)) > 1e-9) rc = 1;
+                }
+                int errs = Errors(doc, true);
+                Console.WriteLine("COUNT	errors " + errs);
+                if (rc != 0 || errs > 0) { rc = 1; Console.WriteLine("NOT SAVED	problems above"); }
+                else { bool ok = doc.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref e, ref w); Console.WriteLine(ok ? "SAVED	" + file : "SAVE FAILED	" + e); }
             }
             else if (cmd == "gv")
             {

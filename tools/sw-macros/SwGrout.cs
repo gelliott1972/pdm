@@ -79,7 +79,7 @@ static class SwGrout
         bool checkedOut = a.Contains("--checked-out");
         a = a.Where(x => x != "--checked-out").ToArray();
         string cmd = a[0], file = Path.GetFullPath(a[1]);
-        bool write = cmd == "setdims" || cmd == "addfixed" || cmd == "todist" || cmd == "matesup" || cmd == "skpt" || cmd == "setmat" || cmd == "movelist" || cmd == "compsup" || cmd == "gvall" || cmd == "eqadd" || cmd == "setcomplist" || cmd == "updext" || (cmd == "movecomp" && !(a.Length > 5 && a[5] == "dry")) || (cmd == "wzdlen" && a.Length > 3) || cmd == "plane" || cmd == "addcfg" || cmd == "setcomp" || (cmd == "eq" && a.Length > 2) || cmd == "gv" || cmd == "feet" || cmd == "delcomp" || cmd == "matedist" || cmd == "rename" || cmd == "props" || cmd == "kitseed" || cmd == "repoint" || cmd == "resave" || cmd == "breaklink" || (cmd == "remate" && !(a.Length > 5 && a[5] == "dry")) || cmd == "kitcfg" || (cmd == "movemates" && !a.Skip(5).Contains("dry")) || cmd == "brace" || cmd == "replcomp" || (cmd == "fixrel" && !(a.Length > 4 && a[4] == "dry")) || cmd == "delinst" || cmd == "renprops" || cmd == "renumber" || cmd == "setprops" || (cmd == "placekits" && !(a.Length > 8 && a[8] == "dry"));
+        bool write = cmd == "setdims" || cmd == "addfixed" || cmd == "todist" || cmd == "matesup" || cmd == "skpt" || cmd == "setmat" || cmd == "movelist" || cmd == "compsup" || cmd == "gvall" || cmd == "eqadd" || cmd == "setcomplist" || cmd == "updext" || (cmd == "movecomp" && !(a.Length > 5 && a[5] == "dry")) || (cmd == "wzdlen" && a.Length > 3) || cmd == "plane" || cmd == "addcfg" || cmd == "setcomp" || (cmd == "eq" && a.Length > 2) || cmd == "gv" || cmd == "feet" || cmd == "delcomp" || cmd == "matedist" || cmd == "rename" || cmd == "props" || cmd == "kitseed" || cmd == "repoint" || cmd == "resave" || cmd == "breaklink" || (cmd == "remate" && !(a.Length > 5 && a[5] == "dry")) || cmd == "kitcfg" || (cmd == "movemates" && !a.Skip(5).Contains("dry")) || cmd == "brace" || cmd == "replcomp" || (cmd == "fixrel" && !(a.Length > 4 && a[4] == "dry")) || cmd == "delinst" || cmd == "renprops" || cmd == "renumber" || cmd == "setprops" || (cmd == "placekits" && !(a.Length > 8 && a[8] == "dry")) || (cmd == "kitholes" && !a.Skip(5).Contains("dry"));
         if (file.StartsWith(@"M:\", StringComparison.OrdinalIgnoreCase) || file.IndexOf("Dropbox", StringComparison.OrdinalIgnoreCase) >= 0 || file.IndexOf(@"\.pdm", StringComparison.OrdinalIgnoreCase) >= 0)
         { Console.Error.WriteLine("REFUSED: never the Dropbox files or .pdm: " + file); return 2; }
         bool inVault = file.StartsWith(@"P:\", StringComparison.OrdinalIgnoreCase) || file.StartsWith(@"C:\PDM\", StringComparison.OrdinalIgnoreCase);
@@ -181,7 +181,7 @@ static class SwGrout
         int type = file.EndsWith(".SLDASM", StringComparison.OrdinalIgnoreCase) ? (int)swDocumentTypes_e.swDocASSEMBLY : (int)swDocumentTypes_e.swDocPART;
         int e = 0, w = 0;
         var t0 = DateTime.Now;
-        string cfgArg = a.Length > 2 && cmd != "plane" && cmd != "feet" && cmd != "delcomp" && cmd != "matedist" && cmd != "props" && cmd != "kitseed" && cmd != "remate" && cmd != "placekits" && cmd != "movemates" && cmd != "fixrel" && cmd != "delinst" && cmd != "renprops" && cmd != "renumber" && cmd != "nearpt" && cmd != "geomcfg" && cmd != "addfixed" && cmd != "todist" && cmd != "matesup" && cmd != "skpt" && cmd != "setmat" && cmd != "movelist" && cmd != "gvall" && cmd != "eqadd" && cmd != "setcomplist" && cmd != "updext" && cmd != "movecomp" && cmd != "wzdlen" && cmd != "snap" && cmd != "snapsel" && cmd != "snapsec" && cmd != "brace" && cmd != "replcomp" ? a[2] : "";
+        string cfgArg = a.Length > 2 && cmd != "plane" && cmd != "feet" && cmd != "delcomp" && cmd != "matedist" && cmd != "props" && cmd != "kitseed" && cmd != "remate" && cmd != "placekits" && cmd != "movemates" && cmd != "fixrel" && cmd != "delinst" && cmd != "renprops" && cmd != "renumber" && cmd != "nearpt" && cmd != "geomcfg" && cmd != "addfixed" && cmd != "todist" && cmd != "matesup" && cmd != "skpt" && cmd != "setmat" && cmd != "movelist" && cmd != "gvall" && cmd != "eqadd" && cmd != "setcomplist" && cmd != "updext" && cmd != "movecomp" && cmd != "wzdlen" && cmd != "snap" && cmd != "snapsel" && cmd != "snapsec" && cmd != "brace" && cmd != "replcomp" && cmd != "kitholes" ? a[2] : "";
         // --preload <file> (D, 28 Nov): open that file (read-only) first and keep it open, e.g. the skeleton an Insert Part refers to
         int pli = Array.IndexOf(a, "--preload");
         if (pli >= 0 && pli + 1 < a.Length)
@@ -1940,6 +1940,119 @@ static class SwGrout
                     else { Console.WriteLine("NOT SAVED"); rc = 1; }
                 }
             }
+            else if (cmd == "kitholes")
+            {
+                // kitholes <asm> <kit prefix> <old cfg>=<new cfg>:<x mm>:<z mm>[,...] <hole dia mm> [dry] (roof plates A168, 28 Nov):
+                // every concentric mate between a kit (top-level component whose name starts with <kit prefix>) sketch point and
+                // a hole face of another component is replaced: the kit goes to its new configuration and each of its points
+                // is mated concentric to the hole of <dia> on the same component whose axis passes through the point's new place.
+                // Saves only if every mate was replaced, the rebuild has 0 errors and each kit point sits on its hole (0.001 mm).
+                bool dry = a.Skip(5).Contains("dry");
+                var map = a[3].Split(',').Select(x => x.Split('=')).ToDictionary(x => x[0], x => x[1].Split(':')[0]);
+                var offs = a[3].Split(',').Select(x => x.Split('=')[1].Split(':')).ToDictionary(x => x[0], x => x.Skip(1).Select(v => double.Parse(v, Inv) / 1000.0).ToArray());
+                double dia = double.Parse(a[4], Inv) / 1000.0;
+                var asm = (AssemblyDoc)doc; asm.ResolveAllLightWeightComponents(false); doc.ForceRebuild3(false);
+                var mu = (MathUtility)sw.GetMathUtility();
+                Feature mg = null; for (var g = (Feature)doc.FirstFeature(); g != null && mg == null; g = (Feature)g.GetNextFeature()) if (g.GetTypeName2() == "MateGroup") mg = g;
+                // kit -> list of (mate feature, kit point, other component, alignment, flipped, kit index)
+                var plan = new Dictionary<string, List<object[]>>();
+                var kits = new Dictionary<string, Component2>();
+                for (var s = (Feature)mg.GetFirstSubFeature(); s != null; s = (Feature)s.GetNextSubFeature())
+                {
+                    var mt = s.GetSpecificFeature2() as Mate2; if (mt == null || mt.Type != (int)swMateType_e.swMateCONCENTRIC || mt.GetMateEntityCount() != 2) continue;
+                    int k = -1;
+                    for (int i = 0; i < 2; i++) { var rc0 = S(() => mt.MateEntity(i).ReferenceComponent.Name2); if (rc0.StartsWith(a[2]) && rc0.IndexOf('/') < 0 && mt.MateEntity(i).Reference is SketchPoint) k = i; }
+                    if (k < 0) continue;
+                    var kc = mt.MateEntity(k).ReferenceComponent; var oc = mt.MateEntity(1 - k).ReferenceComponent;
+                    if (!map.ContainsKey(kc.ReferencedConfiguration) && !map.ContainsValue(kc.ReferencedConfiguration)) continue;
+                    if (!plan.ContainsKey(kc.Name2)) { plan[kc.Name2] = new List<object[]>(); kits[kc.Name2] = kc; }
+                    plan[kc.Name2].Add(new object[] { s, mt.MateEntity(k).Reference, oc, mt.Alignment, mt.Flipped, k });
+                    Console.WriteLine("MATE\t" + s.Name + "\t" + kc.Name2 + " <" + kc.ReferencedConfiguration + "> point\t| " + S(() => oc.Name2) + " : " + What(mt.MateEntity(1 - k).Reference) + (s.IsSuppressed() ? "\tSUPPRESSED" : ""));
+                }
+                Console.WriteLine("KITS\t" + plan.Count + "\tmates " + plan.Values.Sum(v => v.Count));
+                if (!dry)
+                {
+                    int made = 0, failed = 0;
+                    var sdx = ((SelectionMgr)doc.SelectionManager).CreateSelectData();
+                    foreach (var kv in plan)
+                    {
+                        var kc = kits[kv.Key];
+                        foreach (var pl in kv.Value) { doc.ClearSelection2(true); ((Feature)pl[0]).Select2(false, 0); doc.Extension.DeleteSelection2((int)swDeleteSelectionOptions_e.swDelete_Absorbed); }
+                        doc.ClearSelection2(true);
+                        string oldCfg = kc.ReferencedConfiguration, newCfg;
+                        if (map.TryGetValue(oldCfg, out newCfg)) kc.ReferencedConfiguration = newCfg; else newCfg = oldCfg;
+                        doc.ForceRebuild3(false);
+                        Console.WriteLine("KIT\t" + kv.Key + "\t" + oldCfg + " -> " + kc.ReferencedConfiguration);
+                        foreach (var pl in kv.Value)
+                        {
+                            var pt = (SketchPoint)pl[1]; var oc = (Component2)pl[2];
+                            var skt = (Sketch)pt.GetSketch();
+                            // the point's place in the kit before (its sketch values may still be the old ones), then the
+                            // point of the same quadrant in the kit's new configuration, read from the kit document itself
+                            var po = (double[])((MathPoint)((MathPoint)mu.CreatePoint(new[] { pt.X, pt.Y, pt.Z })).MultiplyTransform((MathTransform)skt.ModelToSketchTransform.Inverse())).ArrayData;
+                            // the new configuration's anchor offsets come with the map (<old>=<new>:<x mm>:<z mm>); the point keeps its quadrant
+                            var off = offs[newCfg];
+                            double[] pn = { Math.Sign(Math.Round(po[0], 6)) * off[0], po[1], Math.Sign(Math.Round(po[2], 6)) * off[1] };
+                            if (pn[0] == 0 || pn[2] == 0) { Console.WriteLine("  PROBLEM\tpoint not in a quadrant: " + string.Join(" ", po.Select(Mm))); failed++; continue; }
+                            var pa = (double[])((MathPoint)((MathPoint)mu.CreatePoint(pn)).MultiplyTransform((MathTransform)kc.Transform2)).ArrayData;
+                            var pa2 = pa;
+                            var ot = (MathTransform)oc.Transform2; var oinv = (MathTransform)ot.Inverse();
+                            Face2 hit = null; double[] used = null;
+                            // the component's own (assembly-context, selectable) bodies; their geometry may come in part or in
+                            // assembly axes, so the point is tried both ways
+                            object binfo;
+                            var cbodies = (object[])oc.GetBodies3((int)swBodyType_e.swSolidBody, out binfo) ?? new object[0];
+                            // the kit may not sit on its plate any more (its hole mates are gone and the plate may have moved, A169):
+                            // shift the point by the plate's hole-pattern centre minus the kit's origin, across the hole axis
+                            // (both in the plate's part axes, where these bodies' geometry comes)
+                            var cyls = cbodies.Cast<Body2>().SelectMany(b => ((object[])b.GetFaces() ?? new object[0]).Cast<Face2>())
+                                .Select(f => (Surface)f.GetSurface()).Where(su => su.IsCylinder()).Select(su => (double[])su.CylinderParams)
+                                .Where(cp => Math.Abs(cp[6] * 2 - dia) < 1e-6).ToList();
+                            var ppl = (double[])((MathPoint)((MathPoint)mu.CreatePoint(pa)).MultiplyTransform(oinv)).ArrayData;
+                            if (cyls.Count > 0)
+                            {
+                                var kt = (double[])((MathTransform)kc.Transform2).ArrayData;
+                                var ko = (double[])((MathPoint)((MathPoint)mu.CreatePoint(new[] { kt[9], kt[10], kt[11] })).MultiplyTransform(oinv)).ArrayData;
+                                double[] cen = { cyls.Average(c => c[0]), cyls.Average(c => c[1]), cyls.Average(c => c[2]) }, ax = { cyls[0][3], cyls[0][4], cyls[0][5] };
+                                double[] dl = { cen[0] - ko[0], cen[1] - ko[1], cen[2] - ko[2] };
+                                double dn = dl[0] * ax[0] + dl[1] * ax[1] + dl[2] * ax[2];
+                                for (int i = 0; i < 3; i++) dl[i] -= dn * ax[i];
+                                if (Math.Abs(dl[0]) + Math.Abs(dl[1]) + Math.Abs(dl[2]) > 1e-6) Console.WriteLine("  SHIFT\t" + kv.Key + " is off its plate's hole pattern by " + string.Join(" ", dl.Select(Mm)) + " (plate axes): the point is taken from the plate");
+                                for (int i = 0; i < 3; i++) ppl[i] += dl[i];
+                            }
+                            foreach (var cand in new[] { ppl })
+                            {
+                                var pl0 = cand;
+                                foreach (Body2 b in cbodies)
+                                    foreach (Face2 f in (object[])b.GetFaces() ?? new object[0])
+                                    {
+                                        var su = (Surface)f.GetSurface(); if (!su.IsCylinder()) continue;
+                                        var cp = (double[])su.CylinderParams; if (Math.Abs(cp[6] * 2 - dia) > 1e-6) continue;
+                                        double[] d = { pl0[0] - cp[0], pl0[1] - cp[1], pl0[2] - cp[2] };
+                                        double al = d[0] * cp[3] + d[1] * cp[4] + d[2] * cp[5];
+                                        if (Math.Sqrt(Math.Max(0, d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - al * al)) < 1e-6) { hit = f; break; }
+                                    }
+                                if (hit != null) { used = cand; break; }
+                            }
+                            if (hit == null) { Console.WriteLine("  PROBLEM\tno Ø" + a[4] + " hole on " + oc.Name2 + " through the point at " + string.Join(" ", pa.Select(Mm))); failed++; continue; }
+                            var ent = hit;
+                            doc.ClearSelection2(true);
+                            var first = (int)pl[5] == 0 ? (object)pt : ent; var second = (int)pl[5] == 0 ? ent : (object)pt;
+                            Func<object, bool> pick = x => x is SketchPoint ? ((SketchPoint)x).Select4(true, sdx) : ((Entity)x).Select4(true, sdx);
+                            bool o1 = pick(first), o2 = pick(second);
+                            int er0; var nf = asm.AddMate5((int)swMateType_e.swMateCONCENTRIC, (int)pl[3], (bool)pl[4], 0, 0, 0, 0, 0, 0, 0, 0, false, false, 0, out er0) as Feature;
+                            doc.ClearSelection2(true);
+                            Console.WriteLine("  MATED\t" + kv.Key + " point at " + string.Join(" ", used.Select(Mm)) + "\t| " + oc.Name2 + " hole\t" + (nf == null ? "FAILED " + er0 + " (selected " + o1 + "/" + o2 + ")" : nf.Name));
+                            if (nf != null) made++; else failed++;
+                        }
+                    }
+                    doc.ForceRebuild3(false);
+                    int er = Errors(doc, true);
+                    Console.WriteLine("KITHOLES\tmates made " + made + "\tfailed " + failed + "\terrors " + er);
+                    if (made > 0 && failed == 0 && er == 0) { bool sv = doc.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref e, ref w); Console.WriteLine(sv ? "SAVED\t" + file : "SAVE FAILED\t" + e); if (!sv) rc = 1; }
+                    else { Console.WriteLine("NOT SAVED"); rc = 1; }
+                }
+            }
             else if (cmd == "kitcfg")
             {
                 // kitcfg <kit> <base config> <new config> <dim>=<mm> ... : a copy of <base config> (same components and
@@ -2585,7 +2698,7 @@ static class SwGrout
             }
             else throw new Exception("unknown command " + cmd);
         }
-        catch (Exception ex) { Console.WriteLine("FAILED\t" + ex.Message); rc = 3; }
+        catch (Exception ex) { Console.WriteLine("FAILED\t" + ex.Message); Console.Error.WriteLine(ex.StackTrace); rc = 3; }
         finally { sw.CloseDoc(doc.GetTitle()); }
         Console.WriteLine("DONE\texit " + rc + "\t" + (int)(DateTime.Now - t0).TotalSeconds + " s");
         return rc;

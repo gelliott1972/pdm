@@ -36,6 +36,8 @@ static class SwSkArcs
             var mu = (MathUtility)sw.GetMathUtility();
             var toModel = (MathTransform)sk.ModelToSketchTransform.Inverse();
             Func<double, double, double, string> P = (x, y, z) => { var p = (double[])((MathPoint)((MathPoint)mu.CreatePoint(new[] { x, y, z })).MultiplyTransform(toModel)).ArrayData; return "(" + Mm(p[0]) + ", " + Mm(p[1]) + ", " + Mm(p[2]) + ")"; };
+            foreach (SketchPoint sp in (object[])sk.GetSketchPoints2() ?? new object[0])
+                Console.WriteLine("POINT\t" + P(sp.X, sp.Y, sp.Z));
             foreach (SketchSegment sg in (object[])sk.GetSketchSegments() ?? new object[0])
             {
                 var arc = sg as SketchArc;

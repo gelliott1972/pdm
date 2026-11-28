@@ -2148,7 +2148,7 @@ static class SwGrout
                 {
                     if (attempt == 1) { def = (RefPlaneFeatureData)f.GetDefinition(); def.AccessSelections(doc, null); def.ReversedReferenceDirection[0] = !def.ReversedReferenceDirection[0]; }
                     def.Constraint[0] = (int)swRefPlaneReferenceConstraints_e.swRefPlaneReferenceConstraint_Distance;
-                    def.AngleOrDistance[0] = want;
+                    def.AngleOrDistance[0] = Math.Abs(want);   // 28 Nov (D): a plane below its reference is asked as a negative offset; the flip sets the side
                     bool ok = f.ModifyDefinition(def, doc, null);
                     doc.ForceRebuild3(false);
                     double y = PlaneYv(f);

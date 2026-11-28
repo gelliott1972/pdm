@@ -1,5 +1,29 @@
 # SW status
 
+## 29 Nov (night): new run order (APEX-A168/A169/A170), planned, waiting on Grant's go
+
+**Update ~16:55Z:** Grant's go came (A36, 16:03Z). D: header segments and bolt kits done; the proofs found the frame below the header +6. The STA subframe planes are now 6 lower in all 6 STAs, but some posts held inside their subframe assemblies are still off. D is parked with everything checked out (58 files); see `C:\PDM-work\d-run\proof\D-stopped-notes.md`. Grant: "don't make this a blocker". The A-07 plain export is re-used (pin unchanged). Next: A159, then A164. Admin has asked Grant on Desk A37 whether D comes first.
+
+Original plan (nothing started then):
+
+| # | Job | Est. |
+| --- | --- | --- |
+| 1 | Finish D (08B11-HBP-02 check, 5 B/C-11 segments, kits on a scratch copy first), lean proofs, one check-in of all 6 (A147, A149) | 1.5-2.5 h |
+| 2 | Plain exports A-06, B-06, C-06, B-11, C-11, A-07; path to Admin as each lands | ~1.5 h |
+| 3 | Roof plates A168 + A169 (below) | 4-5 h |
+| 4 | Plain A-11 | 15 min |
+| 5 | Square-edge A-06/A-11 for revit-fiona (A156) | ~1.5 h |
+| 6 | A159 BC-07 mirror of A-07, plain BC-07 | 1.5-2 h |
+| 7 | A164 08X04-PLP-03 holes 15 -> 14, new 04 pins | 45 min |
+
+Job 3 detail (hole table master: `C:\code\apex\rebar\roof plate hole table.md`):
+- First, read-only: does 08X11-HBW-04 carry a centred SHS 120? If not, STOP and tell Admin.
+- 08XXX-HBA-01 (shared, all six 06/11): plate 220 -> 260x260x16, 16 holes Ø14 (main ±110, x/y spares ±80, diagonal ±80,±80); plate top held at the soffit, extra 6 down; sleeve tube 6 shorter (A151).
+- 08X11-HBW-04: same sleeve plate. 08X11-DBW-01: 220x300 -> 260x340x16, holes main (±110,±152), spares (±80,±152)/(±110,±122), diagonal (±80,±122).
+- Roof anchor kits are modelled: MDL-ANCHOR-GNRIC configurations ROOF_220X220_M12x125 (A-11: 10 sleeves) and ROOF_220X300_M12x125 (A-11: 2 brace plates). Need new 260 configurations with the anchors in the 4 mains and the nut/washer on the 16 plate.
+- A169: one LS-08A-11 end sleeve + its spigot 40 mm -X. Instance to be named by Admin.
+- Proofs: expansion joint unchanged (overlap, M20 bolts in 22x40 slots, slot centres to sleeve bottom), sleeve bottom held, nothing else moves except A169's sleeve/spigot/kits, interference 0 at the new plates, rebuild 0.
+
 ## 28 Nov (morning): B rework (Desk A30 / APEX-A130) on copies, in progress
 
 - Grant: the posts get 10 mm longer at the bottom only; the screen frame stays put. The first B dropped the SFA-2B/5B subframes 10 mm, so it was not accepted.
@@ -40,6 +64,10 @@
   2. the roof plates (A150/A151), checked in;
   3. only then the square-edge A-06/A-11 pair for revit-fiona (no rush; Fiona is back Monday afternoon).
 - APEX-A163 (Grant): the roof plates go ahead WITHOUT spare holes: 16 mm on 08XXX-HBA-01 (6 screens), 08X11-HBW-04 and 08X11-DBW-01, keeping the current 4 anchor holes, plus the sleeve tubes 6 shorter (A151). Order: after D and the plain exports, and after Draw's turn.
+- LAST, after A159: APEX-A164 (Grant).
+  - The change: 08X04-PLP-03 (in 08X04-MSW-01) anchor holes, 6 of them, from Ø15 to Ø14, as A43/A86 did for GNRIC-PLP. Hole centres unchanged.
+  - Proofs: hole count and centres unchanged at Ø14; the volume change matches the arithmetic; nothing moves; the stair M12 and the cleats unaffected.
+  - Then check in and send Admin the new LS-08A/B/C-04 pins.
 - D note: the header segments' Insert Part of HB-SKEL refreshes only if the skeleton is opened first (SwGrout --preload <skel>), not by locking/unlocking.
 - Queue after D and its exports: APEX-A150 roof plates 16 mm on the 06/11.
   - 08XXX-HBA-01 and 08X11-HBW-04: 220x220x16 with rebar's 12-hole layout (exact table asked from rebar).

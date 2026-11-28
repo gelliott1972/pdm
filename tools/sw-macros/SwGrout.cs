@@ -182,6 +182,16 @@ static class SwGrout
         int e = 0, w = 0;
         var t0 = DateTime.Now;
         string cfgArg = a.Length > 2 && cmd != "plane" && cmd != "feet" && cmd != "delcomp" && cmd != "matedist" && cmd != "props" && cmd != "kitseed" && cmd != "remate" && cmd != "placekits" && cmd != "movemates" && cmd != "fixrel" && cmd != "delinst" && cmd != "renprops" && cmd != "renumber" && cmd != "nearpt" && cmd != "geomcfg" && cmd != "addfixed" && cmd != "todist" && cmd != "matesup" && cmd != "skpt" && cmd != "setmat" && cmd != "movelist" && cmd != "gvall" && cmd != "eqadd" && cmd != "setcomplist" && cmd != "updext" && cmd != "movecomp" && cmd != "wzdlen" && cmd != "snap" && cmd != "snapsel" && cmd != "snapsec" && cmd != "brace" && cmd != "replcomp" ? a[2] : "";
+        // --preload <file> (D, 28 Nov): open that file (read-only) first and keep it open, e.g. the skeleton an Insert Part refers to
+        int pli = Array.IndexOf(a, "--preload");
+        if (pli >= 0 && pli + 1 < a.Length)
+        {
+            int pe0 = 0, pw0 = 0;
+            string pf = Path.GetFullPath(a[pli + 1]);
+            var pdoc = sw.OpenDoc6(pf, pf.EndsWith(".SLDASM", StringComparison.OrdinalIgnoreCase) ? (int)swDocumentTypes_e.swDocASSEMBLY : (int)swDocumentTypes_e.swDocPART, (int)(swOpenDocOptions_e.swOpenDocOptions_Silent | swOpenDocOptions_e.swOpenDocOptions_ReadOnly), "", ref pe0, ref pw0);
+            Console.WriteLine("PRELOADED	" + pf + "	" + (pdoc != null));
+            a = a.Where((x, i) => i != pli && i != pli + 1).ToArray();
+        }
         var doc = sw.OpenDoc6(file, type, (int)(swOpenDocOptions_e.swOpenDocOptions_Silent | swOpenDocOptions_e.swOpenDocOptions_OverrideDefaultLoadLightweight)
             | (write ? 0 : (int)swOpenDocOptions_e.swOpenDocOptions_ReadOnly), (cfgArg == "*" ? "" : cfgArg), ref e, ref w);
         if (doc == null) { Console.WriteLine("FAILED\tcould not open " + file + " (" + e + ")"); return 3; }
@@ -499,15 +509,13 @@ static class SwGrout
                 // updext <part> [unlock] (D, 28 Nov): bring an Insert Part (Stock) copy of a skeleton up to date: the document's
                 // UpdateExternalFileReferences, then (with "unlock", only if still old) UnlockAllExternalReferences; rebuild,
                 // print the sketch-line lengths before and after, save only with 0 errors
-                dynamic d = doc.Extension;
                 object r1 = null, r2 = null;
-                try { Console.WriteLine("LOCKED STATE	" + ((dynamic)doc.Extension).GetExternalReferenceStatus()); } catch (Exception ex) { Console.WriteLine("LOCKED STATE	? " + ex.Message); }
-                try { r1 = d.UpdateExternalFileReferences(); } catch (Exception ex) { r1 = "error " + ex.Message; }
+                r1 = "skipped";
                 doc.ForceRebuild3(false);
                 Console.WriteLine("UPDATE	UpdateExternalFileReferences -> " + r1);
                 if (a.Length > 2 && a[2] == "unlock")
                 {
-                    try { r2 = d.UnlockAllExternalReferences(); } catch (Exception ex) { r2 = "error " + ex.Message; }
+                    try { doc.UnlockAllExternalReferences(); r2 = "called"; } catch (Exception ex) { r2 = "error " + ex.Message; }
                     doc.ForceRebuild3(false);
                     Console.WriteLine("UPDATE	UnlockAllExternalReferences -> " + r2);
                 }
@@ -525,9 +533,10 @@ static class SwGrout
                     object models, feats, data, status, ents, comps, extra; int cfgOpt; string cfgName;
                     f.ListExternalFileReferences2(out models, out feats, out data, out status, out ents, out comps, out extra, out cfgOpt, out cfgName);
                     if (models == null) continue;
-                    var ms = models as string[] ?? new string[0]; var st = status as int[] ?? new int[0];
+                    var ms = models as string[] ?? new string[0];
+                    var sto = status as Array;
                     for (int i = 0; i < ms.Length; i++)
-                        Console.WriteLine("EXTREF	" + f.Name + "	" + f.GetTypeName2() + "	" + ms[i] + "	status " + (i < st.Length ? st[i].ToString() : "?") + "	config " + cfgName + "	" + (f.IsSuppressed() ? "SUPPRESSED" : ""));
+                        Console.WriteLine("EXTREF	" + f.Name + "	" + f.GetTypeName2() + "	" + ms[i] + "	status " + (sto != null && i < sto.Length ? Convert.ToString(sto.GetValue(i)) + " (0 in context, 1 locked, 2 broken?)" : "?") + "	config " + cfgName + "	" + (f.IsSuppressed() ? "SUPPRESSED" : ""));
                 }
                 object mods; object refs; int[] sts = null; object stobj;
                 Console.WriteLine("DOC EXTREF COUNT	" + doc.GetExternalReferenceName());

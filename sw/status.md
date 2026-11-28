@@ -27,11 +27,20 @@
   - Header segments: shortened in place; stop if a non-splice item would move.
   - Bolts: M12x60 at the head plates, M12x55 at the splices.
   - List the PartNos before check-in. Mapping: C:\PDM-work\d-map.
+- LAST in the queue (after the roof plates and Fiona's square-edge pair): APEX-A159. LS-08BC-07 made the mirror of LS-08A-07 (C15):
+  - the eight 08X07-BKP "35" angles at z -670;
+  - GNRIC-LPP DOUBLE_BOTTOM at every frame (A 26, BC 14);
+  - the 248R-MIRROR bracket holes 12 -> mirror of A's 4.
+  - These are James's files: check the vault versions first.
+  - Lean proofs (BC equals A mirrored in x for the added parts, every-bolt, interference 0, nothing else moves), then check in and a plain BC export.
+  - Give Admin an estimate when I get there.
 - APEX-A155 (Grant): wireframe gets PLAIN STEP; square-edge only for Revit.
 - APEX-A156 order after D:
   1. plain LS-08A-06 and LS-08A-11 (tell Admin as each finishes);
   2. the roof plates (A150/A151), checked in;
   3. only then the square-edge A-06/A-11 pair for revit-fiona (no rush; Fiona is back Monday afternoon).
+- APEX-A163 (Grant): the roof plates go ahead WITHOUT spare holes: 16 mm on 08XXX-HBA-01 (6 screens), 08X11-HBW-04 and 08X11-DBW-01, keeping the current 4 anchor holes, plus the sleeve tubes 6 shorter (A151). Order: after D and the plain exports, and after Draw's turn.
+- D note: the header segments' Insert Part of HB-SKEL refreshes only if the skeleton is opened first (SwGrout --preload <skel>), not by locking/unlocking.
 - Queue after D and its exports: APEX-A150 roof plates 16 mm on the 06/11.
   - 08XXX-HBA-01 and 08X11-HBW-04: 220x220x16 with rebar's 12-hole layout (exact table asked from rebar).
   - Rebar's layout (28 Nov), from the plate centre with axes parallel to the SHS 120 faces, all holes dia 14:

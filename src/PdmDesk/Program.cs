@@ -148,6 +148,14 @@ app.MapGet("/api/state", () =>
             if (t[k] is JsonValue v && v.TryGetValue<string>(out var s) && s != "") t[k] = true;
         foreach (var a in (t["attachments"] as JsonArray ?? []).OfType<JsonObject>())
         {
+            // A viewer (led's 3D view, 29 Nov): a url, shown in a frame, only from an origin in settings viewerOrigins.
+            if (a["url"] is JsonValue && a["path"] == null)
+            {
+                var ok = ViewerOk((string?)a["url"]);
+                a["kind"] = "viewer"; a["ok"] = ok;
+                if (!ok) { a["why"] = "not from a viewer the Desk allows"; a.Remove("url"); }
+                continue;
+            }
             // The page is told whether the Desk can serve it, and as what (28 Nov), never where it is.
             var (_, type, why) = AttachmentFile((string?)a["path"]);
             a["ok"] = why == null;
@@ -371,6 +379,10 @@ string? MarkedUp(JsonObject a, string seenKey, string? path)
     }
     catch { return null; }
 }
+
+// A viewer url is allowed when its origin (scheme, host and port) is one of settings viewerOrigins, exactly.
+bool ViewerOk(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https")
+    && settings.ViewerOrigins.Any(o => string.Equals(o, u.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase));
 
 // An attachment's file: (full path, content type, null) if the Desk may serve it, else (.., .., why not, for the page).
 // Only a .pdf, .png, .jpg/.jpeg, .gif or .webp under a fileRoots folder, that exists.

@@ -17,6 +17,8 @@ public sealed class Settings
     public string AuthMode { get; private set; } = "none";
     public string User { get; private set; } = "grant";
     public List<string> FileRoots { get; private set; } = [@"C:\code\pdm\scratch\", @"C:\code\pdm\draw\"];
+    // Origins a ticket's viewer attachment ({key, label, url}) may show in a frame on the card (led's 3D view, 29 Nov).
+    public List<string> ViewerOrigins { get; private set; } = [];
     public string? Workflow { get; private set; }
     public string? ScreenTypes { get; private set; }
     public string? Screens { get; private set; }
@@ -112,6 +114,7 @@ public sealed class Settings
         }
         User = Str("user") ?? User;
         if (List("fileRoots") is { } roots) FileRoots = roots;
+        if (List("viewerOrigins") is { } origins) ViewerOrigins = origins.Select(x => x.TrimEnd('/')).ToList();
         if (o["register"] is JsonObject reg)
         {
             string? R(string key) => reg[key] is { } n && n.GetValueKind() == JsonValueKind.String && ((string?)n)?.Trim() is { Length: > 0 } v ? v : null;

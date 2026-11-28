@@ -297,6 +297,10 @@ header, .swwrap, .banner, .boardwrap { max-width: 1600px; }
 .mktabs button.on { border-color: var(--accent); color: var(--accent); }
 .mktabs .sp { flex: 1; }
 .mkwrap .pmk-bar { position: sticky; top: 0; }
+.mkwrap iframe.viewer { display: block; width: 100%; height: 78vh; min-height: 480px; border: 0; background: #fff; }
+.mkwrap .viewbar { display: flex; gap: 12px; align-items: center; padding: 6px 10px; font-size: 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.mkwrap .viewmsg { color: var(--red); font-size: 12px; }
+.mkwrap > .mkhost > .viewmsg { padding: 12px; color: var(--muted); }
 .mkwrap .pmk-pages { max-height: 78vh; overflow: auto; }
 /* Sessions: one line each; the state is the name's colour, details in the tooltip or a click. */
 #sessions > div { padding: 6px 10px; }
@@ -717,7 +721,7 @@ function attachViewer(el, t) {
   const list = (t.attachments || []).filter(a => a && a.key);
   if (!list.length) return;
   el.querySelectorAll('.attach').forEach(x => x.remove());
-  const ok = list.filter(a => a.ok !== false && (a.kind === 'pdf' || a.kind === 'image'));
+  const ok = list.filter(a => a.ok !== false && (a.kind === 'pdf' || a.kind === 'image' || (a.kind === 'viewer' && viewerUrl(a.url))));
   let key = mkSel.get(t._file);
   if (!ok.some(a => a.key === key)) key = (ok.find(a => a.markedBy) || ok[0])?.key;
   const wrap = document.createElement('div'); wrap.className = 'mkwrap';
@@ -730,8 +734,10 @@ function attachViewer(el, t) {
   const body = el.querySelector(':scope > .more > .body');
   if (body) body.after(wrap); else (el.querySelector(':scope > .more') || el).appendChild(wrap);
   const mount = () => {
-    mk?.destroy();
+    mk?.destroy(); mk = null;
     wrap.querySelector('.mktabs').innerHTML = tabs();
+    const cur = ok.find(a => a.key === key);
+    if (cur?.kind === 'viewer') { showViewer(wrap.querySelector('.mkhost'), cur); return; }
     mk = key ? PdfMarkup.mount(wrap.querySelector('.mkhost'), { id: t._file, key, headers: { 'X-Desk': '1' },
       onSaved: r => { if (r.key) { key = r.key; mkSel.set(t._file, r.key); } lastJson = ''; load(); } }) : null;
   };
@@ -741,6 +747,21 @@ function attachViewer(el, t) {
     key = b.dataset.mk; mkSel.set(t._file, key); mount();
   });
   mount();
+}
+
+// A viewer attachment (led's live 3D view, 29 Nov; agreed with Admin): the ticket's url, checked again here (http(s), and
+// its origin one the server allowed, which it says with ok), in a sandboxed frame: scripts only, no same-origin, no
+// forms, popups or top navigation, no referrer, so the embedded page can't reach or drive the Desk. No mark-up tools.
+function viewerUrl(u) { try { const x = new URL(String(u || '')); return /^https?:$/.test(x.protocol) ? x : null; } catch { return null; } }
+function showViewer(host, a) {
+  const u = viewerUrl(a.url);
+  if (!u) { host.innerHTML = '<div class="viewmsg">Not available.</div>'; return; }
+  host.innerHTML = `<div class="viewbar"><a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">Open in a new tab</a><span class="viewmsg"></span></div>`
+    + `<iframe class="viewer" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${esc(u.href)}" title="${esc(a.label || a.key)}"></iframe>`;
+  // A frame that can't load shows the browser's own error; say plainly when the viewer isn't running.
+  fetch(u.origin + '/', { mode: 'no-cors', cache: 'no-store' }).catch(() => {
+    const m = host.querySelector('.viewmsg'); if (m) m.textContent = `The viewer at ${u.host} isn't answering: is it running?`;
+  });
 }
 
 // The ticket's ID first (SW5, A3 ...), as Admin and the sessions name it: the id's leading letters and number.

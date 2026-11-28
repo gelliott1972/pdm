@@ -51,7 +51,24 @@ Expected run time for a small change: about 10 to 25 min, instead of 45 to 100 m
 
 **Quick win:** piece 3 alone (squaring only the used configurations) removes most of the 75 min without changing what Revit receives.
 
+## The Revit end (revit-fiona, 29 Nov; first view, its trial on copies may correct it)
+
+- **Revit is already changes-only.** Since 28 Nov it reads the full STEP in memory (4 s), compares it with the model (6 s for 1218 parts) and touches only the changed parts. So a delta saves Revit almost no run time. What it saves is **our export time**, plus Fiona's planning time if the delta says what changed.
+- **Format, version 1:** ONE small STEP in top-assembly axes (the same axes as today's _STR.STEP, square-edge as the run) holding every instance of each REPLACED or ADDED part, plus delta.csv for REMOVED and MOVED. It runs through Revit's existing, proven comparison. Per-part STEPs placed by a transform are possible (the family solid is replaced in place, keeping element ids and Fiona's dimensions), and can come later as version 2. They need mm, a stated matrix convention, and multi-body parts kept as separate solids.
+- **Matching:** Revit keys on geometry and position, not names. Each Revit part carries APEX_Occ (the STEP tree path, with occurrence numbers #n and body ~n) and APEX_PartNo (info only). Our instance numbers (-1, -6) don't match its paths as text, so the key is **file + configuration + transform**, storing our instance path alongside from then on. A configuration change is a type swap in Revit; a file-version change is a family geometry edit.
+- **Revit's additions:**
+  1. delta.csv keeps the old and new transform on every row, and for REPLACED says what changed (file version, configuration, or both).
+  2. A whole-model check list at the new pin: one line per instance (path, file, configuration, transform, and a geometry stamp per file + configuration). This proves the delta missed nothing. The full compare on 28 Nov found a change that wasn't in the brief (two DBW-01 plates, hole 11 -> 10).
+  3. Say whether fasteners (meshes today) and the LED tiles are in the delta or declared unchanged, and repeat the LED face block (A49 axes) in the README.
+- **When Revit still wants a full export:** the LED datum or the top assembly's axes change; the base pin isn't the one the Revit file was last proven against (no gaps in the chain); wide renumbering or a whole sub-assembly swapped; before any issue to WDI (a full compare costs Revit about a minute); or more than about a third of the part files changed.
+
+## What this changes
+
+- The Revit end needs no new work for version 1, beyond reading delta.csv and the check list.
+- Our win is the export: the quick win (square only the used configurations), plus writing a small changed-parts STEP instead of the full one (24 min on A-11). A small STEP still needs the screen opened in SOLIDWORKS, so expect about 10 min, not seconds.
+- A full export at milestones stays, as cheap insurance.
+
 ## Open
 
-- revit-fiona: what Revit can take (a placed part STEP or a small assembly STEP) and what its lookup keys on. Asked 29 Nov.
 - wireframe: whether plain exports can be delta (assumed not).
+- revit-fiona's trial on copies (23/27 Nov pairs): to confirm the above.

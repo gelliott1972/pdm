@@ -69,3 +69,11 @@ Sleeve kits: -1 (J328) is flexible and its washer is mated to the angle face in 
 1. B-06's sleeve kit -17 at its bracket has the same 227 mm3 washer clash (pre-existing, in the vault). Switching it to SHAFT_B_CONCRETE_BEAM_2A would fix it. Not done (not in the list).
 2. "PLATE ONLY" is Ø14 now; the plate's Default / As Welded configurations are still Ø13.5 (only PLATE ONLY was asked). 08B11-MSA-01 (vault, in no screen top) also uses PLATE ONLY, so it gets Ø14 too.
 3. For Draw: seat ends sawn or machine cut, rail tube ends sawn square (A238/A242), drawing notes only. Drawings affected: 08BXX-PLP-01 (Ø14), new PLP-02/MSA-02, the 08XXX-BRA/MSP parts, the three header beams.
+
+## Update 29 Nov evening (A244)
+
+- B-06 sleeve kit -17 → SHAFT_B_CONCRETE_BEAM_2A: the 2 x 227 mm3 washer clash is gone (B-06 interference 3 listed, all the 0.4-0.7 mm3 seat touches). Flexcheck: 0 moves.
+- 08BXX-MSW-01 Default<As Machined> and Default<As Welded>: the 4 anchor holes are now Ø14 (all four configurations 14; the 22 x 42 slots unchanged). Done in the B-06 and B-11 copies.
+- B-06 anchors "outside the plate": not in the saved files. Proved by a STEP from a clean SOLIDWORKS (4 anchors 0.00 mm off the hole axes). Reproduced the cause: with the A-06 copy open first, SOLIDWORKS reuses A-06's MDL-ANCHOR-GNRIC (same name, already in memory). That copy has no BEAM_200X400_M12x125 configuration, so B-06 shows ROOF_260X340_M12x125 (anchors at ±110 / ±152, outside the 200-wide plate). Same risk for B-11's sleeve kits -19/-20 if A-11 was open first (the 2A configuration exists only in the B copies). In the vault there is one file of each, so it can't happen there.
+- Rule for looking at copies: File > Close All before opening each copy's top.
+- Picture looking up: C:\PDM-work\grout\a234\anchors-B06-up.png. Clash picture: clash-B06-kit17.png.

@@ -91,8 +91,10 @@
 // The gate (APEX-A181, docs\briefs\sw-gate.md, 29 Nov; Queue.cs): queue add/list/remove, a free lock goes only to the
 //   queue's head (5 otherwise; grant always), lock --minutes <n> sets "until", step --as <role> <text> sets "step",
 //   letthrough.json is applied on every call, and an urgent head asks a round's holder to yield (pause.json {for}).
+// recycle --as <holder> [--limit-gb 20] [--force] (Recycle.cs): a fresh SOLIDWORKS 2026 when its memory is over the limit
+//   and nothing is open; status prints SOLIDWORKS's pid and private memory.
 // Build (from tools\SwCmd, after copying the interop DLLs from tools\sw-macros\bin into bin\):
-//   csc /platform:x64 /r:Microsoft.VisualBasic.dll /r:bin\SolidWorks.Interop.sldworks.dll /r:bin\SolidWorks.Interop.swconst.dll /r:System.Web.Extensions.dll /out:bin\SwCmd.exe SwCmd.cs DialogWatch.cs Place.cs Material.cs CutListProp.cs Queue.cs
+//   csc /platform:x64 /r:Microsoft.VisualBasic.dll /r:bin\SolidWorks.Interop.sldworks.dll /r:bin\SolidWorks.Interop.swconst.dll /r:System.Web.Extensions.dll /out:bin\SwCmd.exe SwCmd.cs DialogWatch.cs Place.cs Material.cs CutListProp.cs Queue.cs Recycle.cs
 
 using System;
 using System.Collections.Generic;
@@ -121,14 +123,14 @@ static partial class SwCmd
             { if (i + 1 >= args.Length) return Usage(); (args[i] == "--dim" ? dimArgs : suppressArgs).Add(args[++i]); }
             else if (args[i] == "--accept-gone")
             { if (i + 1 >= args.Length) return Usage(); acceptGone.Add(args[++i].Trim()); }
-            else if (args[i] == "--config" || args[i] == "--as" || args[i] == "--purpose" || args[i] == "--round" || args[i] == "--src-config" || args[i] == "--from" || args[i] == "--tolerance" || args[i] == "--db" || args[i] == "--minutes"
+            else if (args[i] == "--config" || args[i] == "--as" || args[i] == "--purpose" || args[i] == "--round" || args[i] == "--src-config" || args[i] == "--from" || args[i] == "--tolerance" || args[i] == "--db" || args[i] == "--minutes" || args[i] == "--limit-gb"
                 || args[i] == "--body" || args[i] == "--item" || args[i] == "--where-value")
             { if (i + 1 >= args.Length) return Usage(); opts[args[i].Substring(2)] = args[++i]; }
             else if (args[i].StartsWith("--")) opts[args[i].Substring(2)] = "yes";
             else pos.Add(args[i]);
         }
         string cmd = args[0].ToLowerInvariant();
-        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "config", "exit", "all", "save", "checked-out", "copy", "top", "json", "as", "purpose", "force", "round", "src-config", "from", "tolerance", "db", "all-configs", "body", "item", "where-value", "minutes", "urgent" };
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "config", "exit", "all", "save", "checked-out", "copy", "top", "json", "as", "purpose", "force", "round", "src-config", "from", "tolerance", "db", "all-configs", "body", "item", "where-value", "minutes", "urgent", "limit-gb" };
         if (opts.ContainsKey("round") && cmd != "form-sub" && cmd != "save-as" && cmd != "new-asm") { Console.Error.WriteLine("--round is only for form-sub, save-as and new-asm"); return 2; }
         if (opts.ContainsKey("tolerance"))
         {
@@ -147,6 +149,7 @@ static partial class SwCmd
         foreach (var k in opts.Keys) if (!known.Contains(k)) { Console.Error.WriteLine("Unknown option: --" + k); return 2; }
         if (opts.ContainsKey("minutes") && cmd != "lock" && cmd != "queue") { Console.Error.WriteLine("--minutes is only for lock and queue add"); return 2; }
         if (opts.ContainsKey("urgent") && cmd != "queue") { Console.Error.WriteLine("--urgent is only for queue add"); return 2; }
+        if (opts.ContainsKey("limit-gb") && cmd != "recycle") { Console.Error.WriteLine("--limit-gb is only for recycle"); return 2; }
         bool checkedOut = opts.ContainsKey("checked-out"), save = opts.ContainsKey("save");
         if (opts.ContainsKey("json"))
         {
@@ -167,6 +170,7 @@ static partial class SwCmd
         {
             case "status": case "close-all": case "lock": case "unlock": if (pos.Count != 0) return Usage(); break;
             case "queue": case "step": if (pos.Count == 0) return Usage(); break;
+            case "recycle": if (pos.Count != 0) return Usage(); break;
             case "close":
                 if (pos.Count != 1) return Usage(); refusal = ReadRefusal(pos[0]); break;
             case "open": case "check-open": case "rebuild":
@@ -289,6 +293,7 @@ static partial class SwCmd
         ApplyGate();   // every call: a waiting letthrough.json, and an urgent head asking a round to yield
         if (cmd == "queue") return QueueCommand(pos, opts, role);
         if (cmd == "step") return Step(role, pos);
+        if (cmd == "recycle") return Recycle(role, opts);
         int lockMinutes = 0;
         if (cmd == "lock" && opts.ContainsKey("minutes") && (!int.TryParse(opts["minutes"], out lockMinutes) || lockMinutes < 1 || lockMinutes > 24 * 60))
         { Console.Error.WriteLine("--minutes <1..1440>"); return 2; }
@@ -413,7 +418,7 @@ static partial class SwCmd
     static string PauseFile { get { return Path.Combine(DeskSw, "pause.json"); } }
     static bool ownsCommandLock = false;
 
-    class LockInfo { public string Holder, Purpose, Since, Kind, Until, QueueId, Step; public int Pid; public bool Unreadable; }
+    class LockInfo { public string Holder, Purpose, Since, Kind, Until, QueueId, Step, LastRecycle; public int Pid; public bool Unreadable; }
 
     static LockInfo ReadLock()
     {
@@ -428,6 +433,8 @@ static partial class SwCmd
         int pid; int.TryParse(f("pid") ?? "", out pid);
         var li = new LockInfo { Holder = (f("holder") ?? "?").ToLowerInvariant(), Purpose = f("purpose") ?? "", Since = f("since") ?? "", Kind = f("kind") ?? "round", Pid = pid,
             Until = f("until"), QueueId = f("queueId"), Step = f("step") };
+        var lr = System.Text.RegularExpressions.Regex.Match(t, "\"lastRecycle\"\\s*:\\s*(\\{[^{}]*\\})");
+        if (lr.Success) li.LastRecycle = lr.Groups[1].Value;
         if (li.Holder == "?") li.Unreadable = true;
         return li;
     }
@@ -448,7 +455,7 @@ static partial class SwCmd
     static string LockJson(LockInfo l)
     {
         return "{\"holder\":" + J(l.Holder) + ",\"purpose\":" + J(l.Purpose ?? "") + ",\"since\":" + J(l.Since) + ",\"kind\":" + J(l.Kind) + ",\"pid\":" + l.Pid
-            + (l.Until != null ? ",\"until\":" + J(l.Until) : "") + (l.QueueId != null ? ",\"queueId\":" + J(l.QueueId) : "") + (l.Step != null ? ",\"step\":" + J(l.Step) : "") + "}";
+            + (l.Until != null ? ",\"until\":" + J(l.Until) : "") + (l.QueueId != null ? ",\"queueId\":" + J(l.QueueId) : "") + (l.Step != null ? ",\"step\":" + J(l.Step) : "") + (l.LastRecycle != null ? ",\"lastRecycle\":" + l.LastRecycle : "") + "}";
     }
 
     // Takes the lock only if nobody has it (the rename fails if lock.json exists, so two callers can't both win).
@@ -616,6 +623,7 @@ static partial class SwCmd
         Console.Error.WriteLine("       | set-cutlist-prop <part> <property> <new value> [--body <body>] [--item <cut-list folder>] [--where-value <current>] (--config <cfg> | --all-configs) [--save] [--checked-out]");
         Console.Error.WriteLine("       | export-pdf <drawing> <out.pdf> | drawing-info <drawing> [--json]");
         Console.Error.WriteLine("       | lock --as <role> [--purpose <text>] [--minutes <n>] | unlock --as <role> [--force]");
+        Console.Error.WriteLine("       | recycle --as <holder> [--limit-gb 20] [--force]");
         Console.Error.WriteLine("       | queue add --as <role> --purpose <text> --minutes <n> [--urgent] | queue list | queue remove --as <role> <id> | step --as <role> <text>");
         Console.Error.WriteLine("  every command: [--as <role>] (default unknown; grant = Grant's Desk job)");
         return 2;
@@ -744,6 +752,8 @@ static partial class SwCmd
         Console.WriteLine("Lock: " + (l == null ? "free" : Describe(l) + (Stale(l) ? " [stale: its SwCmd has ended]" : "")) + "; pause: "
             + (pause.Exists ? PauseText(pause) : "none"));
         try { PrintQueue(); } catch (IOException ex) { Console.WriteLine("Queue: " + ex.Message); }
+        PrintSwMemory();
+        if (l != null && l.LastRecycle != null) Console.WriteLine("Last recycle: " + l.LastRecycle);
     }
 
     static int Status(ISldWorks sw)

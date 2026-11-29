@@ -93,6 +93,29 @@ $count = ((Get-Content -Raw "$D\sw\queue.json" | ConvertFrom-Json).items | Where
 $ok = ($count -eq 20) -and (@($codes | Where-Object { $_ -ne 0 }).Count -eq 0)
 if (-not $ok) { $fails++ }
 "{0} 20 parallel adds -> {1} items, exits: {2}" -f ($(if ($ok) { 'PASS' } else { 'FAIL' })), $count, (($codes | Sort-Object -Unique) -join ',')
+"== 8. recycle (test mode: fake memory and documents; SOLIDWORKS never touched)"
+foreach ($i in (Get-Content -Raw "$D\sw\queue.json" | ConvertFrom-Json).items) { & $X queue remove --as grant $i.id *> $null }
+Run 'r1 lock' 0 @('lock','--as','r1','--purpose','long export')
+Run 'r2 recycle refused (not holder)' 5 @('recycle','--as','r2')
+$env:SWCMD_FAKE_GB = $null
+Run 'not running: nothing to recycle' 0 @('recycle','--as','r1')
+$env:SWCMD_FAKE_GB = '10'
+Run 'under the limit: not recycled' 0 @('recycle','--as','r1')
+$env:SWCMD_FAKE_GB = '77.3'; $env:SWCMD_FAKE_DOCS = '3'
+Run 'documents open: refused' 2 @('recycle','--as','r1')
+$env:SWCMD_FAKE_DOCS = '0'
+Run 'over the limit, nothing open: recycled' 0 @('recycle','--as','r1')
+Show
+$env:SWCMD_FAKE_GB = '5'
+Run '--force under the limit: recycled' 0 @('recycle','--as','r1','--force','--limit-gb','30')
+Run 'renew keeps lastRecycle' 0 @('lock','--as','r1','--minutes','10')
+$ok = (Get-Content -Raw "$D\sw\lock.json") -match '"lastRecycle":\{"at":"[^"]+","fromGB":5\.0,"oldPid":4242,"newPid":0\}'
+if (-not $ok) { $fails++ }; "{0} lastRecycle kept in lock.json after renew" -f ($(if ($ok) { 'PASS' } else { 'FAIL' }))
+$n = @(Get-Content "$D\sw\recycle.log").Count
+$ok = $n -eq 2; if (-not $ok) { $fails++ }; "{0} recycle.log has {1} lines" -f ($(if ($ok) { 'PASS' } else { 'FAIL' })), $n
+Run '--limit-gb only for recycle' 2 @('lock','--as','r1','--limit-gb','5')
+Run 'r1 unlock' 0 @('unlock','--as','r1')
+$env:SWCMD_FAKE_GB = $null; $env:SWCMD_FAKE_DOCS = $null
 "== RESULT: $fails failure(s)"
 
 

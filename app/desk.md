@@ -289,6 +289,15 @@ claude -p "/pulse" --model sonnet
 
 Writes are an `Edit(...)` rule: Claude Code matches file writes against Edit rules, not Write rules (found in the first test run). No permission-bypass flags. One run at a time, killed after 10 minutes. Each run is appended to `pulse\runs.log` (start, end, why, exit code, the printed `pulse:` line, error). A failed run (exit not 0, no `pulse:` line, timeout, or Claude not starting) leaves the last page. **The 30-minute timer** is settings `pulse.auto` (default false; `pulse.everyMinutes`, default 30, 10 to 240): when on, it runs only while a Desk page has asked for the state in the last 30 minutes. It stays off until Grant decides (Desk A42). `pulse.claude` sets the Claude executable (default `claude`).
 
+## Voice: dictation (Grant, APEX-A194, 29 Nov; step 1 of 2)
+
+Every note box on the Desk (a ticket's answer or comment box, and Note to Admin) has a **Hold to talk** button: hold it (mouse, touch, or Space/Enter with it focused), talk, let go. The page records 16 kHz 16-bit mono WAV and posts it to `POST /api/voice` on this PC; the Desk runs `python -I voice.py <wav>` beside the exe, which loads a local faster-whisper model, transcribes, prints one JSON line and exits. The text is added at the cursor in that box with "Check it, then send"; nothing is answered or sent by voice. **No audio leaves this PC** (no browser or Windows online speech; models are local and loaded with `local_files_only`).
+
+- **Model:** large-v3-turbo on the GPU (int8_float16) when the GPU has at least 3 GB free, else small on the CPU (int8); a GPU failure falls back to the CPU. A vocabulary prompt is built in (SHS, RHS, HST3-R, PROFIS, M12, hef, S2K, SAP2000, LS-08A-04-style screens, GNRIC- and 08X11- part numbers, Kevin, Eddy, Fiona, James). Models in `%LOCALAPPDATA%\PDM-Desk\models` (downloaded once with Grant's OK: large-v3-turbo 1.6 GB, small 0.5 GB); Python packages faster-whisper 1.2.1 with nvidia-cublas-cu12 and nvidia-cudnn-cu12 9 (also Grant's OK).
+- **Memory (Admin):** no resident process: the model lives only for one clip. One clip at a time. Refused, with the reason on the page, when free commit memory (GlobalMemoryStatusEx `ullAvailPageFile`) is under 10 GB. Measured on 29 Nov: about 4.5 to 6 s per 12-second clip, peak about 2.8 GB (GPU run) or 3.0 GB (CPU run) in the process. The process to look for in a memory report is **`python.exe` running `voice.py`**. It is outside the SOLIDWORKS gate (it doesn't use the seat).
+- **Log:** `<data>\voice\voice.log`, one line per clip: time, model, device, seconds, peak MB, free GB, length in characters, ok or the error. The words themselves aren't logged; the audio file is deleted after each clip.
+- Step 2 (spoken commands, each with a visible Confirm) is next.
+
 ## Remote later (stage 2, item 8: built, switched off)
 
 - The Desk listens on each of settings `listenAddresses`, and always on 127.0.0.1 (Start again uses it). It answers only Hosts in `allowedHosts`; every POST needs `X-Desk: 1`.

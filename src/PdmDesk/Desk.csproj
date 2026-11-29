@@ -23,5 +23,7 @@
     <None Update="desk_notices_hook.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Mark-up: reads and writes PDF annotations with PyMuPDF for markup.js (/api/markup/*). -->
     <None Update="pdfmark.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Voice: one push-to-talk clip to text with faster-whisper, on this PC only (/api/voice). -->
+    <None Update="voice.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

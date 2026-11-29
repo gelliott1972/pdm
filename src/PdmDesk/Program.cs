@@ -122,6 +122,46 @@ app.MapGet("/pulse/page", (HttpContext ctx) =>
     return Results.File(pulse.PagePath, "text/html; charset=utf-8");
 });
 app.MapGet("/api/pulse", () => Results.Ok(pulse.State()));
+// Voice (Grant, APEX-A194, 29 Nov): a push-to-talk clip (16-bit PCM WAV from the page) becomes text on this PC with
+// faster-whisper (voice.py beside the exe). One clip at a time; the model is loaded for the clip and gone after it
+// (no resident process); refused while free commit memory is under 10 GB (Admin: SOLIDWORKS ran the PC out on 28 Nov).
+// Nothing is sent anywhere else, and nothing is answered: the text goes into the box for Grant to check and send.
+var voiceGate = new SemaphoreSlim(1, 1);
+app.MapPost("/api/voice", async (HttpRequest req) =>
+{
+    var freeGb = FreeCommitGb();
+    var needGb = double.TryParse(Environment.GetEnvironmentVariable("DESK_VOICE_MIN_GB"), out var ng) ? ng : 10; // tests only
+    if (freeGb < needGb) return Fail($"Not enough free memory for voice right now ({freeGb:0.0} GB free, it needs {needGb:0}). SOLIDWORKS may be using it; try again later.");
+    if (!await voiceGate.WaitAsync(0)) return Fail("Still turning the last clip into text; try again in a moment.");
+    var wav = Path.Combine(Path.GetTempPath(), $"desk-voice-{Guid.NewGuid():N}.wav");
+    try
+    {
+        using (var f = File.Create(wav))
+        {
+            await req.Body.CopyToAsync(f);
+            if (f.Length < 1000) return Fail("That clip was empty; hold the button while you talk.");
+            if (f.Length > 8_000_000) return Fail("That clip was too long (about 4 minutes at most).");
+        }
+        var psi = new System.Diagnostics.ProcessStartInfo("python") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        psi.ArgumentList.Add("-I"); psi.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "voice.py")); psi.ArgumentList.Add(wav);
+        psi.Environment["PYTHONIOENCODING"] = "utf-8";
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var outText = p.StandardOutput.ReadToEndAsync(); var errText = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(120_000)) { try { p.Kill(true); } catch { } return Fail("Turning the clip into text took too long."); }
+        var line = (await outText).Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.StartsWith("{")) ?? "";
+        JsonObject? r = null; try { r = JsonNode.Parse(line) as JsonObject; } catch { }
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(store.Root, "voice"));
+            File.AppendAllText(Path.Combine(store.Root, "voice", "voice.log"),
+                $"{Store.Now()}	{(string?)r?["model"]}	{(string?)r?["device"]}	{r?["seconds"]} s	peak {r?["peakMB"]} MB	free {freeGb:0.0} GB	{(((string?)r?["text"])?.Length ?? 0)} chars	{((bool?)r?["ok"] == true ? "ok" : (string?)r?["error"] ?? "no result")}{Environment.NewLine}");
+        }
+        catch { }
+        if (r == null || (bool?)r["ok"] != true) return Fail("The speech-to-text didn't work: " + ((string?)r?["error"] ?? "no result"));
+        return Results.Ok(new { text = (string?)r["text"] ?? "", model = (string?)r["model"], device = (string?)r["device"], seconds = r["seconds"]?.GetValue<double>() });
+    }
+    finally { try { File.Delete(wav); } catch { } voiceGate.Release(); }
+});
 app.MapPost("/api/pulse/run", () => Results.Ok(new { started = pulse.Run("button"), state = pulse.State() }));
 app.MapGet("/markup", () => Results.Content(markupPage, "text/html; charset=utf-8"));
 app.MapGet("/markup.js", () => Results.Content(markupJs, "text/javascript; charset=utf-8"));
@@ -372,6 +412,15 @@ app.MapPost("/api/markup/save", async (HttpRequest req) =>
     }
     return Results.Ok(new { ok = true, count = (int?)JsonNode.Parse(text)?["count"] ?? 0, key = newKey });
 });
+
+// Free commit memory (what Windows can still hand out, RAM plus page file), in GB.
+static double FreeCommitGb()
+{
+    var m = new MemStatus { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemStatus>() };
+    return GlobalMemoryStatusEx(ref m) ? m.AvailPageFile / 1073741824.0 : 999;
+}
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+static extern bool GlobalMemoryStatusEx(ref MemStatus m);
 
 // When a PDF attachment was saved after it was attached (UTC ISO), or null. "Attached" is the attachment's fileTime when
 // the poster wrote one, else the file's saved time when the Desk first saw it (kept in attachments-seen.json in the data
@@ -920,4 +969,11 @@ static string ReadPage(string name)
 {
     using var s = typeof(Store).Assembly.GetManifestResourceStream(name)!;
     return new StreamReader(s).ReadToEnd();
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+struct MemStatus
+{
+    public uint Length, MemoryLoad;
+    public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
 }

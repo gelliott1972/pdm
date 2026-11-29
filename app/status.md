@@ -1,6 +1,18 @@
 # App status
 
-Updated 13 Nov 2026. Working to the revised brief (Cognito, DynamoDB, local page).
+Updated 29 Nov 2026 (handover section below). Working to the revised brief (Cognito, DynamoDB, local page).
+
+## Handover, 29 Nov (before compacting)
+
+Everything built today is described in `app\desk.md`: "The SOLIDWORKS gate on the Desk", "Pulse", "Voice: dictation" (with step 2, spoken commands). All committed by path (last 0c6286b), installed live at `%LOCALAPPDATA%\PDM-Desk`, scratch-tested on 5182 (t9 31/31, t8 40/40).
+
+| Open item | State | Next |
+| --- | --- | --- |
+| SW gate: live switch to SwCmd-next | Desk side done; end-to-end test with Dev passed (29 Nov) | Admin and Dev decide the switch; nothing for App |
+| Pulse | Button only (Grant, A42); `pulse.auto` off; tools as agreed with Admin (reads C:/code, PDM-work/sestp/runs text, git log pdm/apex/wireframe, render.py, Edit in desk/pulse) | Turn auto on only if Grant says |
+| Voice | Steps 1 and 2 live; local faster-whisper, models in `%LOCALAPPDATA%\PDM-Desk\models`; 10 GB free-commit floor; log `deskoiceoice.log` | Grant's first real-microphone try; fix any misheard words (add to `VOCAB` in `voice.py`) |
+| Session groups (installed settings.json) | LED group (led, led-wiring) and calc-08x-04 added 29 Nov | `settings.default.json` not changed (live-only, like the other groups) |
+| Desk notice watch | Re-arm the Monitor on every expiry | - |
 
 ## Grant must do
 

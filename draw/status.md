@@ -227,3 +227,36 @@ Questions this raises for Grant (not acted on): whether Draw should drop the bot
 ## 21 Nov: decision Db (Grant, through Admin): structure drawings are James's
 
 - The structure / top-level assembly drawings (the -STA-01 kind) stay on A3 and James does them by hand ("these require the most work anyway"). Off Draw's list: no drafts, no A2/A1, no two-sheet versions.
+
+## 29 Nov: HANDOVER (written before a compact). Read this first
+
+### Open job: the 18 joint 8.2 drawings (Desk apex-admin-79, APEX-A124; Grant reviews himself)
+
+- Asked by apex-admin for Grant: open each of the 18 A/B/C-11 drawings touched by change E, list which are right and which need fixing, fix only those, and give Grant ONE Desk info ticket (drawing, OK or fixed, what changed). Vault work through PDM.
+- The 18 (all in `P:\APEX\SC08\LS-08X-11`): `08A11-STA-01`, `08B11-STA-01`, `08C11-STA-01` (root); `ShaftA\08A11-SFA-1A, -1B, -1T, -2B, -2T, -3B, -3T`; `ShaftB\08B11-SFA-1T`; `ShaftC\08C11-SFA-1T`; `_Shared\08Z11-SFA-1A, -1B, -2B, -2T, -3B, -3T`.
+- Finding: none came through right by itself. Parts lists updated themselves; what was attached to the old seats/rails came loose (dangling): "?" balloons, seat-level ordinates, a few zero-value dimensions and weld-bead symbols. Loose counts at first look are in `scratch\draw-test\e-28nov\look.out`.
+- Tool: `Draw.exe fix-loose <drawing> [pdf] --parts=08X11-MSP-01,08X11-BRA-01,M12x65` (src\Loose.cs) and look-only `loose-probe`. Scripts: `scripts\look.sh FOLDER NAME...` (inspect + PDF of copies), `scripts\fix_loose.sh SRC OUT PARTS NAME...`. Saves only when nothing is loose and no sound annotation changed.
+- State on 28 Nov (pre-D models), scratch copies in `scratch\draw-test\e-28nov\fix1`:
+  - Fixed, saved, 0 loose (8): 08Z11-SFA-1B, -2B, -3T; 08A11-SFA-2B, -3B, -3T; 08B11-SFA-1T; 08C11-SFA-1T. Numbers match the issued 0A PDFs (`P:\APEX\SC08\_Review\LS-08X-11_0A`) except model changes: (2930)->(2940), 08A11-SFA-3B seat 1340->1350 (SW moved a seat), weights.
+  - Not finished (7): 08Z11-SFA-1A, -2T, -3B; 08A11-SFA-1A, -1B, -1T, -2T. Tool corrected afterwards (commit 24aaa22) but NOT rerun: Vert/Hor ordinate kinds, a bracketed second zero, a stray balloon with no new part in the view is deleted (1A drawings: not on the issued drawing, those subframes have no seats).
+  - Not started (3): the STA-01 drawings (balloons on rails, seats, M12x65).
+- Since then the models changed again, all in-place edits: A136 (seat hole 30->31, S355J0; rail caps 5 mm) checked in 28 Nov 07:47Z; D (posts 12 shorter at the top, 16 mm head plates, header segments, bolt kits) was being checked in overnight 28-29 Nov. **So: when SOLIDWORKS comes, start again from fresh copies of all 18** (the drawings in the vault are unchanged, but the picture is not): Get, copy to a new folder under `scratch\draw-test`, `look.sh`, then `fix_loose.sh`, compare numbers with the issued PDFs (expect the top-zero ordinates to shift by D), look at each PDF as a picture.
+- Vault route, agreed with Admin: the 21 Nov way, for the listed drawings only, and only after Grant's review OK on the Desk ticket (his 21 Nov P: allowance was for three fixes only; the ticket must say plainly that on his OK I check out, confirm byte-identical, copy the fixed scratch file over, check in). Note for the check-in: "... (apex-admin-79 / APEX-A124)". One pdm command at a time, output to a file (`src\Pdm\bin\Debug\net8.0-windows\pdm.exe get|checkout|checkin <file> --note "..."`).
+- SOLIDWORKS: SW holds it for its overnight run; Draw is last in SW's queue. Wait for SW's message; I need about 1.5 h. Lock: `tools\SwCmd\bin\SwCmd.exe lock --as draw --purpose "..."`, `unlock --as draw`, `status`.
+- Told so far: apex-admin (status + delay), Admin, SW.
+
+### Closed
+
+- Hilti's LS-08X-04 anchor question (Admin, 29 Nov): parts lists read with Document Manager (`draw\src\dm\DmTables.cs`, `scripts\anchor_rows.py`): 134 drawings, no anchor row. Notes can't be read without SOLIDWORKS. Hilti found the callout in the submitted PDFs; nothing more to do. Result: `scratch\draw-test\hilti-04\04-drawing-anchor-notes.txt`.
+- A32 weld look (28 Nov): 08A04-SFA-2B shows a 5 mm all-round fillet at HBW-04's leg onto the 350x200 floor plate; 08A04-HBW-04 is the weldment alone. Answered.
+- Desk tickets DW16, DW19 set to done. Draw has no open tickets.
+
+### On hold (Grant)
+
+- The three trial drafts for the five learned-from-James points (04d9b26): `scripts\james_three.sh` (08C04-HBP-01, 08A04-SFA-5B, 08C04-SFA-01). Untested on the drawings they change.
+
+### Standing things worth remembering
+
+- Desk answer watch: Monitor with `desk-notices.ps1 -Session draw`, re-arm every 30 min (`desk.py wait` refuses PDM session names).
+- P: is read-only to Draw except with Grant's OK for named drawings; Draw.exe refuses paths outside `scratch\draw-test`. TaskStop does not kill a bash script: kill by command line and check no Draw.exe runs before unlocking. Never `rm` with shell variables.
+- Keep `desk\status\draw.json` current at every change (scratchpad helper is gone after a restart: write state, doing, waitingOn, updatedAt; .tmp then replace).

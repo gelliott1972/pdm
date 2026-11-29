@@ -23,6 +23,16 @@ static class SwGrout
     static string Mm(double v) { return (v * 1000).ToString("0.###", Inv); }
     static string S(Func<string> f) { try { return f() ?? ""; } catch { return ""; } }
 
+    static List<string> ErrNames(ModelDoc2 doc)
+    {
+        object f, c, w; doc.Extension.GetWhatsWrong(out f, out c, out w);
+        var ef = f as object[]; var wf = w as bool[]; var r = new List<string>();
+        if (ef != null) for (int i = 0; i < ef.Length; i++) if (!(wf != null && i < wf.Length && wf[i])) r.Add(S(() => ((Feature)ef[i]).Name));
+        return r;
+    }
+
+    static HashSet<string> Pre = new HashSet<string>();
+
     static int Errors(ModelDoc2 doc, bool list)
     {
         object f, c, w; doc.Extension.GetWhatsWrong(out f, out c, out w);
@@ -31,6 +41,8 @@ static class SwGrout
             for (int i = 0; i < ef.Length; i++)
             {
                 bool warn = wf != null && i < wf.Length && wf[i];
+                string nm = S(() => ((Feature)ef[i]).Name);
+                if (!warn && Pre.Contains(nm)) { if (list) Console.WriteLine("  pre-existing	" + nm); continue; }
                 if (!warn) n++;
                 if (list && i < 60) Console.WriteLine("  " + (warn ? "warning" : "error") + "\t" + S(() => ((Feature)ef[i]).Name));
             }
@@ -78,6 +90,8 @@ static class SwGrout
         // Read-only commands may open P:\ files. Never M:\ / Dropbox, never .pdm.
         bool checkedOut = a.Contains("--checked-out");
         a = a.Where(x => x != "--checked-out").ToArray();
+        // --pre-errors-ok (A235, 29 Nov): rebuild errors already there after a full rebuild at open are listed and not counted
+        bool preOk = a.Contains("--pre-errors-ok"); a = a.Where(x => x != "--pre-errors-ok").ToArray();
         string cmd = a[0], file = Path.GetFullPath(a[1]);
         bool write = cmd == "setdims" || cmd == "addfixed" || cmd == "todist" || cmd == "matesup" || cmd == "skpt" || cmd == "setmat" || cmd == "movelist" || cmd == "compsup" || cmd == "gvall" || cmd == "eqadd" || cmd == "setcomplist" || cmd == "updext" || (cmd == "movecomp" && !(a.Length > 5 && a[5] == "dry")) || (cmd == "wzdlen" && a.Length > 3) || cmd == "plane" || cmd == "addcfg" || cmd == "setcomp" || (cmd == "eq" && a.Length > 2) || cmd == "gv" || cmd == "feet" || cmd == "delcomp" || cmd == "matedist" || cmd == "rename" || cmd == "props" || cmd == "kitseed" || cmd == "repoint" || cmd == "resave" || cmd == "breaklink" || (cmd == "remate" && !(a.Length > 5 && a[5] == "dry")) || cmd == "kitcfg" || (cmd == "movemates" && !a.Skip(5).Contains("dry")) || cmd == "brace" || cmd == "replcomp" || (cmd == "fixrel" && !(a.Length > 4 && a[4] == "dry")) || cmd == "delinst" || cmd == "renprops" || cmd == "renumber" || cmd == "setprops" || (cmd == "placekits" && !(a.Length > 8 && a[8] == "dry")) || (cmd == "kitholes" && !a.Skip(5).Contains("dry"));
         if (file.StartsWith(@"M:\", StringComparison.OrdinalIgnoreCase) || file.IndexOf("Dropbox", StringComparison.OrdinalIgnoreCase) >= 0 || file.IndexOf(@"\.pdm", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -197,6 +211,7 @@ static class SwGrout
         if (doc == null) { Console.WriteLine("FAILED\tcould not open " + file + " (" + e + ")"); return 3; }
         if (!string.Equals(doc.GetPathName(), file, StringComparison.OrdinalIgnoreCase)) { sw.CloseDoc(doc.GetTitle()); Console.WriteLine("FAILED\tSOLIDWORKS gave " + doc.GetPathName()); return 3; }
         Console.WriteLine("OPENED\t" + file + "\t" + ((Configuration)doc.GetActiveConfiguration()).Name + "\terrors " + e + " warnings " + w);
+        if (preOk) { doc.ForceRebuild3(false); Pre = new HashSet<string>(ErrNames(doc)); Console.WriteLine("PRE-EXISTING	" + Pre.Count + " errors after a full rebuild: " + string.Join(", ", Pre)); }
         int rc = 0;
         try
         {
@@ -703,8 +718,12 @@ static class SwGrout
                 // delcomp <asm> <file name>: delete every top-level component of <asm> that uses that file (rehearsal copies only)
                 var asm = (AssemblyDoc)doc;
                 asm.ResolveAllLightWeightComponents(false);
+                // A235 (29 Nov): errors already there after a full rebuild (e.g. 08A06-SFA-2T Coincident10) don't block the save; new ones do
+                doc.ForceRebuild3(false);
+                var errBefore = ErrNames(doc);
+                if (errBefore.Count > 0) Console.WriteLine("PRE-EXISTING\terrors after a full rebuild, before the delete: " + string.Join(", ", errBefore));
                 var top = (Component2)((Configuration)doc.GetActiveConfiguration()).GetRootComponent3(true);
-                var kill = ((object[])top.GetChildren() ?? new object[0]).Cast<Component2>()
+                var kill =((object[])top.GetChildren() ?? new object[0]).Cast<Component2>()
                     .Where(c => string.Equals(Path.GetFileName(c.GetPathName()), a[2], StringComparison.OrdinalIgnoreCase)).ToList();
                 var sd = ((SelectionMgr)doc.SelectionManager).CreateSelectData();
                 doc.ClearSelection2(true);
@@ -713,8 +732,9 @@ static class SwGrout
                 doc.ForceRebuild3(false);
                 int left = ((object[])top.GetChildren() ?? new object[0]).Cast<Component2>().Count(c => string.Equals(Path.GetFileName(c.GetPathName()), a[2], StringComparison.OrdinalIgnoreCase));
                 int er = Errors(doc, true);
-                Console.WriteLine("DELETED\t" + a[2] + "\t" + sel + " selected of " + kill.Count + "\tdelete " + del + "\tleft " + left + "\terrors " + er);
-                if (left == 0 && er == 0) { bool ok = doc.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref e, ref w); Console.WriteLine(ok ? "SAVED\t" + file : "SAVE FAILED\t" + e); }
+                var errNew = ErrNames(doc).Where(x => !errBefore.Contains(x)).ToList();
+                Console.WriteLine("DELETED\t" + a[2] + "\t" + sel + " selected of " + kill.Count + "\tdelete " + del + "\tleft " + left + "\terrors " + er + "\tnew errors " + errNew.Count + (errNew.Count > 0 ? " (" + string.Join(", ", errNew) + ")" : ""));
+                if (left == 0 && errNew.Count == 0) { bool ok = doc.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref e, ref w); Console.WriteLine(ok ? "SAVED\t" + file : "SAVE FAILED\t" + e); }
                 else { Console.WriteLine("NOT SAVED"); rc = 1; }
             }
             else if (cmd == "matedist")
@@ -1962,7 +1982,27 @@ static class SwGrout
                     var mt = s.GetSpecificFeature2() as Mate2; if (mt == null || mt.Type != (int)swMateType_e.swMateCONCENTRIC || mt.GetMateEntityCount() != 2) continue;
                     int k = -1;
                     for (int i = 0; i < 2; i++) { var rc0 = S(() => mt.MateEntity(i).ReferenceComponent.Name2); if (rc0.StartsWith(a[2]) && rc0.IndexOf('/') < 0 && mt.MateEntity(i).Reference is SketchPoint) k = i; }
-                    if (k < 0) continue;
+                    if (k < 0)
+                    {
+                        // the other way of holding a kit (LS-08A-06's patterned seed): a face of an anchor inside the kit concentric
+                        // with the plate's hole; the kit itself is placed by its centre point, so only this mate is replaced
+                        for (int i = 0; i < 2; i++)
+                        {
+                            var rc1 = S(() => mt.MateEntity(i).ReferenceComponent.Name2);
+                            if (!rc1.StartsWith(a[2]) || rc1.IndexOf('/') < 0) continue;
+                            var top = rc1.Substring(0, rc1.IndexOf('/'));
+                            var kc1 = ((object[])((AssemblyDoc)doc).GetComponents(true) ?? new object[0]).Cast<Component2>().FirstOrDefault(c => c.Name2 == top);
+                            if (kc1 == null || (!map.ContainsKey(kc1.ReferencedConfiguration) && !map.ContainsValue(kc1.ReferencedConfiguration))) continue;
+                            var ep1 = mt.MateEntity(i).EntityParams as double[];
+                            double r1 = ep1 != null && ep1.Length > 6 ? ep1[6] : 0;
+                            var oc1 = mt.MateEntity(1 - i).ReferenceComponent;
+                            if (!plan.ContainsKey(top)) { plan[top] = new List<object[]>(); kits[top] = kc1; }
+                            plan[top].Add(new object[] { s, rc1.Substring(rc1.IndexOf('/') + 1), oc1, mt.Alignment, mt.Flipped, i, "face", r1 });
+                            Console.WriteLine("MATE\t" + s.Name + "\t" + rc1 + " face r " + Mm(r1) + "\t| " + S(() => oc1.Name2) + " : " + What(mt.MateEntity(1 - i).Reference) + (s.IsSuppressed() ? "\tSUPPRESSED" : ""));
+                            break;
+                        }
+                        continue;
+                    }
                     var kc = mt.MateEntity(k).ReferenceComponent; var oc = mt.MateEntity(1 - k).ReferenceComponent;
                     if (!map.ContainsKey(kc.ReferencedConfiguration) && !map.ContainsValue(kc.ReferencedConfiguration)) continue;
                     if (!plan.ContainsKey(kc.Name2)) { plan[kc.Name2] = new List<object[]>(); kits[kc.Name2] = kc; }
@@ -1985,6 +2025,44 @@ static class SwGrout
                         Console.WriteLine("KIT\t" + kv.Key + "\t" + oldCfg + " -> " + kc.ReferencedConfiguration);
                         foreach (var pl in kv.Value)
                         {
+                            if (pl.Length > 6 && (string)pl[6] == "face")
+                            {
+                                // the anchor inside the kit (same name), its cylinder of the old radius, coaxial with a plate hole of <dia>
+                                var ocf = (Component2)pl[2]; var oinvf = (MathTransform)((MathTransform)ocf.Transform2).Inverse();
+                                var sub = ((object[])kc.GetChildren() ?? new object[0]).Cast<Component2>().FirstOrDefault(c => c.Name2.EndsWith("/" + (string)pl[1]) || c.Name2 == (string)pl[1]);
+                                if (sub == null) { Console.WriteLine("  PROBLEM\tno " + pl[1] + " in " + kv.Key); failed++; continue; }
+                                double rr = (double)pl[7];
+                                object bi1, bi2;
+                                var subFaces = ((object[])sub.GetBodies3((int)swBodyType_e.swSolidBody, out bi1) ?? new object[0]).Cast<Body2>().SelectMany(b => ((object[])b.GetFaces() ?? new object[0]).Cast<Face2>())
+                                    .Where(f => { var su = (Surface)f.GetSurface(); return su.IsCylinder() && Math.Abs(((double[])su.CylinderParams)[6] - rr) < 1e-6; }).ToList();
+                                var holes = ((object[])ocf.GetBodies3((int)swBodyType_e.swSolidBody, out bi2) ?? new object[0]).Cast<Body2>().SelectMany(b => ((object[])b.GetFaces() ?? new object[0]).Cast<Face2>())
+                                    .Where(f => { var su = (Surface)f.GetSurface(); return su.IsCylinder() && Math.Abs(((double[])su.CylinderParams)[6] * 2 - dia) < 1e-6; }).ToList();
+                                Face2 fa = null, fh = null;
+                                foreach (var f in subFaces)
+                                {
+                                    var cp = (double[])((Surface)f.GetSurface()).CylinderParams;
+                                    // anchor axis point: part axes -> assembly -> plate part axes
+                                    var pw = (MathPoint)((MathPoint)mu.CreatePoint(new[] { cp[0], cp[1], cp[2] })).MultiplyTransform((MathTransform)sub.Transform2);
+                                    var pp = (double[])((MathPoint)pw.MultiplyTransform(oinvf)).ArrayData;
+                                    foreach (var h in holes)
+                                    {
+                                        var hp = (double[])((Surface)h.GetSurface()).CylinderParams;
+                                        double[] d = { pp[0] - hp[0], pp[1] - hp[1], pp[2] - hp[2] };
+                                        double al = d[0] * hp[3] + d[1] * hp[4] + d[2] * hp[5];
+                                        if (Math.Sqrt(Math.Max(0, d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - al * al)) < 1e-5) { fa = f; fh = h; break; }
+                                    }
+                                    if (fa != null) break;
+                                }
+                                if (fa == null) { Console.WriteLine("  PROBLEM\tno Ø" + a[4] + " hole on " + ocf.Name2 + " coaxial with " + kv.Key + "/" + pl[1] + " (r " + Mm(rr) + ", " + subFaces.Count + " faces, " + holes.Count + " holes)"); failed++; continue; }
+                                doc.ClearSelection2(true);
+                                object f1 = (int)pl[5] == 0 ? fa : fh, f2 = (int)pl[5] == 0 ? fh : fa;
+                                bool q1 = ((Entity)f1).Select4(true, sdx), q2 = ((Entity)f2).Select4(true, sdx);
+                                int erf; var nff = asm.AddMate5((int)swMateType_e.swMateCONCENTRIC, (int)pl[3], (bool)pl[4], 0, 0, 0, 0, 0, 0, 0, 0, false, false, 0, out erf) as Feature;
+                                doc.ClearSelection2(true);
+                                Console.WriteLine("  MATED\t" + kv.Key + "/" + pl[1] + " face\t| " + ocf.Name2 + " hole\t" + (nff == null ? "FAILED " + erf + " (selected " + q1 + "/" + q2 + ")" : nff.Name));
+                                if (nff != null) made++; else failed++;
+                                continue;
+                            }
                             var pt = (SketchPoint)pl[1]; var oc = (Component2)pl[2];
                             var skt = (Sketch)pt.GetSketch();
                             // the point's place in the kit before (its sketch values may still be the old ones), then the
@@ -2348,7 +2426,8 @@ static class SwGrout
                     int pe = 0, pw = 0;
                     if (opened.Add(part + "|" + j[1]))
                     {
-                        var pd = sw.OpenDoc6(part, (int)swDocumentTypes_e.swDocPART, (int)swOpenDocOptions_e.swOpenDocOptions_Silent | (int)swOpenDocOptions_e.swOpenDocOptions_ReadOnly, j[1], ref pe, ref pw);
+                        int pty = part.EndsWith(".SLDASM", StringComparison.OrdinalIgnoreCase) ? (int)swDocumentTypes_e.swDocASSEMBLY : (int)swDocumentTypes_e.swDocPART;   // A240: kits too
+                        var pd = sw.OpenDoc6(part, pty, (int)swOpenDocOptions_e.swOpenDocOptions_Silent | (int)swOpenDocOptions_e.swOpenDocOptions_ReadOnly, j[1], ref pe, ref pw);
                         if (pd == null) throw new Exception("could not open " + part + " (" + pe + ")");
                         sw.ActivateDoc3(doc.GetTitle(), false, (int)swRebuildOnActivation_e.swDontRebuildActiveDoc, ref pe);
                     }
@@ -2427,7 +2506,10 @@ static class SwGrout
                         if (f.GetTypeName2() == "MateGroup")
                             for (var m = (Feature)f.GetFirstSubFeature(); m != null; m = (Feature)m.GetNextSubFeature()) if (m.Name == kv[0]) { mf = m; break; }
                     if (mf == null) throw new Exception("no mate " + kv[0]);
-                    bool ok = mf.SetSuppression2(kv[1] == "off" ? (int)swFeatureSuppressionAction_e.swSuppressFeature : (int)swFeatureSuppressionAction_e.swUnSuppressFeature, (int)swInConfigurationOpts_e.swAllConfiguration, null);
+                    // mate=on@<config> (A237, 29 Nov): only in that configuration
+                    string onlyCfg = kv[1].Contains("@") ? kv[1].Substring(kv[1].IndexOf('@') + 1) : null;
+                    if (onlyCfg != null) { kv[1] = kv[1].Substring(0, kv[1].IndexOf('@')); doc.ShowConfiguration2(onlyCfg); if (((Configuration)doc.GetActiveConfiguration()).Name != onlyCfg) throw new Exception("no configuration " + onlyCfg); }
+                    bool ok = mf.SetSuppression2(kv[1] == "off" ? (int)swFeatureSuppressionAction_e.swSuppressFeature : (int)swFeatureSuppressionAction_e.swUnSuppressFeature, onlyCfg != null ? (int)swInConfigurationOpts_e.swSpecifyConfiguration : (int)swInConfigurationOpts_e.swAllConfiguration, onlyCfg != null ? new[] { onlyCfg } : null);
                     Console.WriteLine("MATE	" + kv[0] + "	" + (kv[1] == "off" ? "suppressed" : "on") + "	" + ok + "	now suppressed " + mf.IsSuppressed());
                 }
                 doc.ForceRebuild3(false);

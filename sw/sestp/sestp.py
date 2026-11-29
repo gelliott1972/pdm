@@ -261,7 +261,7 @@ def cmd_run(a):
     times['Square / drop in'] = time.time() - t
 
     t = time.time()
-    rc, _ = run([os.path.join(MAC, 'SwSestp.exe'), 'export', top, a.config, rd, a.ls], timeout=1800)
+    rc, _ = run([os.path.join(MAC, 'SwSestp.exe'), 'export', top, a.config, rd, a.ls], timeout=int(os.environ.get('SESTP_EXPORT_TIMEOUT', '1800')))  # A217: raised for one run only
     times['Export (open, 2 STEPs, checks)'] = time.time() - t
     export_ok = rc == 0
 
@@ -335,7 +335,13 @@ def vault_check(model, rd):
                             '--output', 'json'], stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
     if p.returncode != 0:
         return 'NOT CHECKED (vault sign-in: %s)' % (p.stderr.strip().splitlines() or ['?'])[-1]
-    items = [i for i in json.load(open(idx, encoding='utf-8'))['Items'] if 'removedAt' not in i]
+    # the aws CLI writes the file in the console's code page when a check-in note has a non-ASCII character (29 Nov: "Ø")
+    raw = open(idx, 'rb').read()
+    try:
+        txt = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        txt = raw.decode('cp1252')
+    items = [i for i in json.loads(txt)['Items'] if 'removedAt' not in i]
     etag = {i['path']['S'].upper().replace('/', '\\'): i['etag']['S'] for i in items}
     files = [os.path.relpath(os.path.join(dp, f), model) for dp, _, fs in os.walk(model) for f in fs]
     # the pin: the latest check-in among the files this model uses (not the whole vault's latest)

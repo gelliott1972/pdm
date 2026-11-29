@@ -795,7 +795,9 @@ function swStrip() {
   // Who has it, what for, where it's up to (step) and until about when; amber once 30 min past its "until".
   const over = l?.until && Date.now() - Date.parse(l.until) > 30 * 60000;
   const detail = l ? `${l.purpose ? ' · ' + esc(l.purpose) : ''}${l.step ? ` <span class="meta">· ${esc(l.step)}</span>` : ''}${l.since ? ` <span class="meta">since ${ago(l.since)}</span>` : ''}`
-    + (l.until ? (over ? ` <span class="swover">running over (until ${esc(hm(l.until))})</span>` : ` <span class="meta">until ${esc(hm(l.until))}</span>`) : '') : '';
+    + (l.until ? (over ? ` <span class="swover">running over (until ${esc(hm(l.until))})</span>` : ` <span class="meta">until ${esc(hm(l.until))}</span>`) : '')
+    // SwCmd recycle (Dev, 29 Nov): this round restarted SOLIDWORKS to free memory.
+    + (l.lastRecycle?.at ? ` <span class="meta" title="${esc(`pid ${l.lastRecycle.oldPid ?? '?'} -> ${l.lastRecycle.newPid || '?'}`)}">· SOLIDWORKS restarted ${esc(hm(l.lastRecycle.at))}${l.lastRecycle.fromGB != null ? ` (was ${esc(Number(l.lastRecycle.fromGB).toFixed(1))} GB)` : ''}</span>` : '') : '';
   let h;
   if (forOther) h = `<span class="swdot busy"></span><b>SOLIDWORKS:</b> ${other && l.holder !== p.for ? `${esc(name(l.holder))}${detail} · ` : other ? `${esc(name(l.holder))}${detail} · ` : ''}`
     + `<span class="swurgent">${l && l.holder === p.for ? `${esc(name(p.for))} has it (urgent, let through)` : `Pausing for ${esc(name(p.for))} (urgent)`}</span>${p.reason ? ` <span class="meta">${esc(p.reason)}</span>` : ''}`;

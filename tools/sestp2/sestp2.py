@@ -403,12 +403,18 @@ def square_part(p, name):
 def vault_check(model, rd):
     """Every file in the sandbox came from P:\\; compare those P:\\ files with the vault's latest (SSO login, read-only)."""
     idx = os.path.join(rd, 'vault-index.json')
-    with open(idx, 'w') as f:
-        p = subprocess.run(['aws', 'dynamodb', 'scan', '--table-name', 'pdm-files', '--profile', 'pdm-admin', '--region', 'ap-east-1',
-                            '--output', 'json'], stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
+    # The CLI's output is in the console's code page on this PC (cp1252, not UTF-8: a check-in note with "Ø", 29 Nov),
+    # so it is taken as bytes and read as UTF-8 if it is, else cp1252; kept as UTF-8.
+    p = subprocess.run(['aws', 'dynamodb', 'scan', '--table-name', 'pdm-files', '--profile', 'pdm-admin', '--region', 'ap-east-1',
+                        '--output', 'json'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
     if p.returncode != 0:
-        return 'NOT CHECKED (vault sign-in: %s)' % (p.stderr.strip().splitlines() or ['?'])[-1]
-    items = [i for i in json.load(open(idx, encoding='utf-8'))['Items'] if 'removedAt' not in i]
+        return 'NOT CHECKED (vault sign-in: %s)' % (p.stderr.decode('utf-8', 'replace').strip().splitlines() or ['?'])[-1]
+    try:
+        text = p.stdout.decode('utf-8')
+    except UnicodeDecodeError:
+        text = p.stdout.decode('cp1252', 'replace')
+    open(idx, 'w', encoding='utf-8').write(text)
+    items = [i for i in json.loads(text)['Items'] if 'removedAt' not in i]
     etag = {i['path']['S'].upper().replace('/', '\\'): i['etag']['S'] for i in items}
     files = [os.path.relpath(os.path.join(dp, f), model) for dp, _, fs in os.walk(model) for f in fs]
     # the pin: the latest check-in among the files this model uses (not the whole vault's latest)

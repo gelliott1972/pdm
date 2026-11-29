@@ -19,6 +19,11 @@ public sealed class Settings
     public List<string> FileRoots { get; private set; } = [@"C:\code\pdm\scratch\", @"C:\code\pdm\draw\"];
     // Origins a ticket's viewer attachment ({key, label, url}) may show in a frame on the card (led's 3D view, 29 Nov).
     public List<string> ViewerOrigins { get; private set; } = [];
+    // Pulse (29 Nov): the headless run of apex-admin's /pulse skill. auto (the 30-minute timer) stays off unless Grant says.
+    public bool PulseAuto { get; private set; }
+    public int PulseEveryMinutes { get; private set; } = 30;
+    public string PulseClaude { get; private set; } = "claude";
+    public string PulseDir { get; private set; } = @"C:\code\apex";
     public string? Workflow { get; private set; }
     public string? ScreenTypes { get; private set; }
     public string? Screens { get; private set; }
@@ -115,6 +120,13 @@ public sealed class Settings
         User = Str("user") ?? User;
         if (List("fileRoots") is { } roots) FileRoots = roots;
         if (List("viewerOrigins") is { } origins) ViewerOrigins = origins.Select(x => x.TrimEnd('/')).ToList();
+        if (o["pulse"] is JsonObject pulse)
+        {
+            if (pulse["auto"] is JsonValue av && av.TryGetValue<bool>(out var auto)) PulseAuto = auto;
+            if (pulse["everyMinutes"] is JsonValue ev && ev.TryGetValue<int>(out var every)) PulseEveryMinutes = every;
+            if (pulse["claude"] is JsonValue cv && cv.TryGetValue<string>(out var claude) && claude.Trim() != "") PulseClaude = claude.Trim();
+            if (pulse["dir"] is JsonValue dv && dv.TryGetValue<string>(out var dir) && dir.Trim() != "") PulseDir = dir.Trim();
+        }
         if (o["register"] is JsonObject reg)
         {
             string? R(string key) => reg[key] is { } n && n.GetValueKind() == JsonValueKind.String && ((string?)n)?.Trim() is { Length: > 0 } v ? v : null;

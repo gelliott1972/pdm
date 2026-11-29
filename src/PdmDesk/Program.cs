@@ -40,6 +40,8 @@ var store = new Store(root);
 store.Ensure();
 var notices = new Notices(store, settings); // the owning session is told of each answer (desk\notices\<session>\)
 notices.Prune();
+var pulse = new Pulse(store, settings); // the Pulse tab's page and its headless runs (29 Nov)
+pulse.StartTimer();
 // Each PDF attachment's saved time when the Desk first saw it, for its "marked up" tag (see MarkedUp).
 var attachSeenFile = Path.Combine(store.Root, "attachments-seen.json");
 var attachSeen = new Dictionary<string, DateTime>();
@@ -60,7 +62,7 @@ var app = builder.Build();
 // web site can't send that header without a preflight, which this server never allows), then Authorise. No endpoint
 // does its own check.
 // The endpoints that drive SOLIDWORKS or the PDM app on this PC: Authorise allows them only from this PC.
-string[] LocalOnly = ["/api/open", "/api/sw/letthrough", "/api/sw/start", "/api/sw/step", "/api/sw/action", "/api/sw/finish", "/api/sw/pause", "/api/sw/handback"];
+string[] LocalOnly = ["/api/pulse/run", "/api/open", "/api/sw/letthrough", "/api/sw/start", "/api/sw/step", "/api/sw/action", "/api/sw/finish", "/api/sw/pause", "/api/sw/handback"];
 var allowedHosts = settings.AllowedHosts.Select(h => h.ToLowerInvariant()).ToHashSet();
 app.Use(async (ctx, next) =>
 {
@@ -110,6 +112,17 @@ app.MapGet("/review", () => Results.Content(review, "text/html; charset=utf-8"))
 // component (markup.js) is one file any portal can load; markup.html is the Desk's full-page use of it.
 var markupJs = ReadPage("markup.js");
 var markupPage = Named(ReadPage("markup.html"));
+// Pulse: the page as the skill wrote it, for a frame with no scripts (sandbox, and a CSP that allows none), so whatever
+// it contains can't act on the Desk.
+app.MapGet("/pulse/page", (HttpContext ctx) =>
+{
+    if (!File.Exists(pulse.PagePath)) return Results.Content("<!doctype html><p style=\"font:14px sans-serif;color:#666\">No Pulse page yet. Press Get update.</p>", "text/html; charset=utf-8");
+    ctx.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+    ctx.Response.Headers["Cache-Control"] = "no-store";
+    return Results.File(pulse.PagePath, "text/html; charset=utf-8");
+});
+app.MapGet("/api/pulse", () => Results.Ok(pulse.State()));
+app.MapPost("/api/pulse/run", () => Results.Ok(new { started = pulse.Run("button"), state = pulse.State() }));
 app.MapGet("/markup", () => Results.Content(markupPage, "text/html; charset=utf-8"));
 app.MapGet("/markup.js", () => Results.Content(markupJs, "text/javascript; charset=utf-8"));
 app.MapGet("/api/ping", () => Results.Ok(new { desk = true }));
@@ -117,6 +130,7 @@ app.MapGet("/api/ping", () => Results.Ok(new { desk = true }));
 var prefixes = settings.Prefixes();
 app.MapGet("/api/state", () =>
 {
+    pulse.Seen();
     var problems = new List<string>(settings.Problems);
     problems.AddRange(notices.Problems());
     var tickets = Tagged(store.Tickets, problems);

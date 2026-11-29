@@ -266,6 +266,14 @@ details.notstarted div { margin-top: 4px; }
 .swover { color: var(--amber); font-weight: 600; font-size: 12px; }
 .swurgent { color: var(--red); font-weight: 600; }
 .b.small { padding: 2px 8px; font-size: 12px; }
+[hidden] { display: none !important; }
+.pulsewrap { max-width: 1600px; margin: 8px auto 0; padding: 0 24px 24px; }
+.pulsebar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.pulsebar .sp { flex: 1; }
+.pulsebar .old { color: var(--amber); font-weight: 600; }
+.pulseerr { margin-top: 8px; background: var(--red-soft); color: var(--red); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+#pulseFrame { display: block; width: 100%; height: calc(100vh - 170px); min-height: 480px; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+#pulseBtn.on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .gone { opacity: 0; transform: translateY(-4px); transition: opacity .25s, transform .25s; }
 /* Three columns (Grant, 28 Nov): a narrow ticket list, the one ticket being worked on, a tight sessions panel. */
 .wrap.desk3 { grid-template-columns: 230px minmax(0, 1fr) 270px; max-width: 1600px; gap: 16px; }
@@ -324,6 +332,7 @@ header, .swwrap, .banner, .boardwrap { max-width: 1600px; }
   <h1>{{deskName}}</h1>
   <span class="sum" id="sum"></span>
   <span class="ago" id="ago"></span>
+  <button class="b" id="pulseBtn" title="Pulse: the one-page overview of every work stream">Pulse</button>
   <button class="b notif" id="notif" aria-pressed="false" title="A sound and a desktop notice when a blocking ticket arrives or a session needs you (only while a Desk tab is open)">Notices: off</button>
   <span class="theme" id="theme" role="group" aria-label="Colours">
     <button data-t="light" title="Light">Light</button><button data-t="dark" title="Dark">Dark</button><button data-t="system" title="Follow Windows">System</button>
@@ -332,6 +341,12 @@ header, .swwrap, .banner, .boardwrap { max-width: 1600px; }
 <div class="banner" id="banner"></div>
 <div class="banner lag" id="lag"></div>
 <div class="swwrap"><div class="swstrip" id="swstrip"></div></div>
+<div class="pulsewrap" id="pulseView" hidden>
+  <div class="pulsebar"><b>Pulse</b><span id="pulseAge" class="meta"></span><span id="pulseRun" class="meta"></span>
+    <span class="sp"></span><button class="b primary" id="pulseGo">Get update</button><button class="b" id="pulseBack">Back to tickets</button></div>
+  <div class="pulseerr" id="pulseErr" hidden></div>
+  <iframe id="pulseFrame" sandbox="" referrerpolicy="no-referrer" title="Pulse"></iframe>
+</div>
 <div class="wrap desk3">
   <nav id="listCol" aria-label="Tickets">
     <h2>Tickets</h2>
@@ -1342,6 +1357,34 @@ document.addEventListener('click', async e => {
   catch (err) { if (m) m.textContent = err.message; }
   finally { setTimeout(() => { b.disabled = false; }, 1500); }
 });
+// ---- Pulse (Grant, 29 Nov): apex-admin's /pulse page in a frame with no scripts, its age (amber past 45 min), "Get
+// update" (one headless run at a time, run by the Desk server), "updating..." while it runs, and a failed run's error.
+let pulseOn = false, pulseTimer = 0, pulseLoaded = '';
+const agoText = iso => { const a = shortAgo(iso); return a === 'now' ? 'just now' : a + ' ago'; };
+async function pulseState() {
+  let st; try { st = await (await fetch('/api/pulse', { cache: 'no-store' })).json(); } catch { return; }
+  const age = st.generatedAt ? (Date.now() - Date.parse(st.generatedAt)) / 60000 : null;
+  $('pulseAge').innerHTML = st.generatedAt ? `generated ${esc(when(st.generatedAt))} <span class="${age > 45 ? 'old' : ''}">(${esc(agoText(st.generatedAt))})</span>` : 'not generated yet';
+  $('pulseRun').textContent = st.running ? `updating… (started ${agoText(st.startedAt)})` : st.lastRun?.line ? 'last run: ' + st.lastRun.line : '';
+  $('pulseGo').disabled = !!st.running; $('pulseGo').textContent = st.running ? 'Updating…' : 'Get update';
+  const err = !st.running && st.lastRun?.error ? `The last update failed (${when(st.lastRun.end)}): ${st.lastRun.error}. The page below is the last good one.` : '';
+  $('pulseErr').hidden = !err; $('pulseErr').textContent = err;
+  const v = String(st.generatedAt || '') + st.page;
+  if (v !== pulseLoaded) { pulseLoaded = v; $('pulseFrame').src = '/pulse/page?v=' + encodeURIComponent(v); }
+}
+function showPulse(on) {
+  pulseOn = on; $('pulseView').hidden = !on; $('pulseBtn').classList.toggle('on', on);
+  document.querySelector('.wrap.desk3').hidden = on; $('boardWrap').hidden = on;
+  clearInterval(pulseTimer);
+  if (on) { pulseState(); pulseTimer = setInterval(pulseState, 5000); }
+}
+$('pulseBtn').onclick = () => showPulse(!pulseOn);
+$('pulseBack').onclick = () => showPulse(false);
+$('pulseGo').onclick = async () => {
+  $('pulseGo').disabled = true;
+  try { await post('/api/pulse/run', {}); } catch (e) { $('pulseErr').hidden = false; $('pulseErr').textContent = e.message; }
+  pulseState();
+};
 $('snoozeWrap').onclick = async e => {
   const id = e.target?.dataset?.wake; if (!id) return;
   e.target.disabled = true;

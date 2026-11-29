@@ -41,7 +41,7 @@ Unchanged from desk-v2: between files or steps, with nothing unsaved and never h
 ## Memory recycle (added 29 Nov, after the 77 GB leak; Grant OK via apex-admin)
 
 - `SwCmd status` also prints SOLIDWORKS's PID and private memory.
-- `SwCmd recycle --as <holder> [--limit-gb 20] [--force]`: only the lock holder may run it, and only with no documents open (otherwise exit 2). If private memory is over the limit (or `--force` is given), it exits SOLIDWORKS cleanly (ending it after 30 s if needed) and starts a fresh `SldWorks.Application.34`. It writes `lock.json` `lastRecycle {at, fromGB, oldPid, newPid}` and a line in `desk\swecycle.log`.
+- `SwCmd recycle --as <holder> [--limit-gb 20] [--force]`: only the lock holder may run it, and only with no documents open (otherwise exit 2). If private memory is over the limit (or `--force` is given), it exits SOLIDWORKS cleanly (ending it after 30 s if needed) and starts a fresh `SldWorks.Application.34`. It writes `lock.json` `lastRecycle {at, fromGB, oldPid, newPid}` and a line in `desk\sw\recycle.log`.
 - Sessions call it at a safe point between long jobs. The Desk shows "SOLIDWORKS restarted HH:MM (was N GB)".
 
 ## Test before use (Dev and App, no real SOLIDWORKS work)

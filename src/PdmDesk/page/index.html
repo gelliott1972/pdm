@@ -260,6 +260,12 @@ details.notstarted div { margin-top: 4px; }
 .updbar { margin-top: 10px; }
 .heldbar .b, .updbar .b { padding: 6px 10px; }
 .card.heldgone { opacity: .45; pointer-events: none; }
+.swq { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; margin-top: 6px; }
+.swqi.urgent b { color: var(--red); }
+.swtag { font-size: 11px; font-weight: 600; color: var(--red); background: var(--red-soft); border-radius: 99px; padding: 1px 7px; }
+.swover { color: var(--amber); font-weight: 600; font-size: 12px; }
+.swurgent { color: var(--red); font-weight: 600; }
+.b.small { padding: 2px 8px; font-size: 12px; }
 .gone { opacity: 0; transform: translateY(-4px); transition: opacity .25s, transform .25s; }
 /* Three columns (Grant, 28 Nov): a narrow ticket list, the one ticket being worked on, a tight sessions panel. */
 .wrap.desk3 { grid-template-columns: 230px minmax(0, 1fr) 270px; max-width: 1600px; gap: 16px; }
@@ -782,21 +788,46 @@ const refNote = t => t.ref && t.ref !== shortId(t) ? ` <span class="refnote">${e
 
 // SOLIDWORKS strip: who has it (desk\sw\lock.json, written by SwCmd, a session's round or the Desk), or Free.
 function swStrip() {
-  const sw = state.sw || {}, l = sw.lock, box = $('swstrip');
+  const sw = state.sw || {}, l = sw.lock, box = $('swstrip'), p = sw.pause;
   const other = l && l.holder && l.holder !== 'grant';
+  const forOther = p && p.for && String(p.for).toLowerCase() !== 'grant'; // an urgent let-through: SwCmd pauses the holder for that session
+  const hm = iso => { const t = Date.parse(iso); return t ? new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : ''; };
+  // Who has it, what for, where it's up to (step) and until about when; amber once 30 min past its "until".
+  const over = l?.until && Date.now() - Date.parse(l.until) > 30 * 60000;
+  const detail = l ? `${l.purpose ? ' · ' + esc(l.purpose) : ''}${l.step ? ` <span class="meta">· ${esc(l.step)}</span>` : ''}${l.since ? ` <span class="meta">since ${ago(l.since)}</span>` : ''}`
+    + (l.until ? (over ? ` <span class="swover">running over (until ${esc(hm(l.until))})</span>` : ` <span class="meta">until ${esc(hm(l.until))}</span>`) : '') : '';
   let h;
-  if (sw.pause && other) h = `<span class="swdot busy"></span><b>SOLIDWORKS:</b> waiting for ${esc(name(l.holder))} to reach a safe point…${l.purpose ? ` <span class="meta">(${esc(l.purpose)})</span>` : ''}
+  if (forOther) h = `<span class="swdot busy"></span><b>SOLIDWORKS:</b> ${other && l.holder !== p.for ? `${esc(name(l.holder))}${detail} · ` : other ? `${esc(name(l.holder))}${detail} · ` : ''}`
+    + `<span class="swurgent">${l && l.holder === p.for ? `${esc(name(p.for))} has it (urgent, let through)` : `Pausing for ${esc(name(p.for))} (urgent)`}</span>${p.reason ? ` <span class="meta">${esc(p.reason)}</span>` : ''}`;
+  else if (p && other) h = `<span class="swdot busy"></span><b>SOLIDWORKS:</b> waiting for ${esc(name(l.holder))} to reach a safe point…${detail}
     <span class="swbtns"><button class="b" data-sw="handback" title="Cancel the pause">Cancel pause</button></span>`;
-  else if (sw.pause || (l && l.holder === 'grant')) h = `<span class="swdot mine"></span><b>You have SOLIDWORKS</b>${l?.purpose ? ` <span class="meta">(${esc(l.purpose)})</span>` : ''}${(l?.since || sw.pause?.requestedAt) ? ` <span class="meta">since ${ago(l?.since || sw.pause.requestedAt)}</span>` : ''}
-    <span class="swbtns"><button class="b primary" data-sw="handback" title="Let the sessions use SOLIDWORKS again">Hand back</button></span>`;
-  else if (other) h = `<span class="swdot busy"></span><b>SOLIDWORKS:</b> ${esc(name(l.holder))}${l.purpose ? ' · ' + esc(l.purpose) : ''}${l.since ? ` <span class="meta">since ${ago(l.since)}</span>` : ''}
-    <span class="swbtns"><button class="b" data-sw="pause" title="Ask the sessions to stop at a safe point and leave SOLIDWORKS to you">Pause automatic work</button></span>`;
+  else if (p || (l && l.holder === 'grant')) h = `<span class="swdot mine"></span><b>You have SOLIDWORKS</b>${l?.purpose ? ` <span class="meta">(${esc(l.purpose)})</span>` : ''}${(l?.since || p?.requestedAt) ? ` <span class="meta">since ${ago(l?.since || p.requestedAt)}</span>` : ''}
+    <span class="swbtns"><button class="b primary" data-sw="handback" title="The paused work carries on from where it stopped">Resume</button></span>`;
+  else if (other) h = `<span class="swdot busy"></span><b>SOLIDWORKS:</b> ${esc(name(l.holder))}${detail}
+    <span class="swbtns"><button class="b" data-sw="pause" title="The holder stops at its next safe point and leaves SOLIDWORKS to you; Resume lets it carry on">Pause</button></span>`;
   else h = `<span class="swdot"></span><b>SOLIDWORKS:</b> free
-    <span class="swbtns"><button class="b" data-sw="pause" title="Keep the sessions out of SOLIDWORKS until you hand it back">Pause automatic work</button></span>`;
+    <span class="swbtns"><button class="b" data-sw="pause" title="Keep the sessions out of SOLIDWORKS until you press Resume">Pause</button></span>`;
   h += '<span class="msg" id="swmsg"></span>';
+  // The queue (SwCmd's queue.json), in run order, each with "Let through next" (letthrough.json; SwCmd picks it up).
+  const items = (sw.queue?.items || []).filter(x => x && x.id);
+  const let_ = sw.letthrough, letAge = let_?.at ? Date.now() - Date.parse(let_.at) : 0;
+  if (items.length) h += '<div class="swq"><span class="meta">Waiting:</span>' + items.map((x, i) => {
+    const asked = let_ && let_.id === x.id;
+    return `<span class="swqi${x.urgent ? ' urgent' : ''}">${i + 1}. <b>${esc(name(x.session || ''))}</b>${x.purpose ? ' · ' + esc(x.purpose) : ''}${x.minutes ? ` <span class="meta">about ${esc(x.minutes)} min</span>` : ''}${x.urgent ? ' <span class="swtag">urgent</span>' : ''}`
+      + (asked ? ` <span class="${letAge > 10 * 60000 ? 'swover' : 'meta'}">asked to go next${letAge > 10 * 60000 ? ', not picked up yet' : ''}</span>`
+        : i > 0 || other ? ` <button class="b small" data-let="${esc(x.id)}" title="Move this job to the front (it goes as soon as the current holder reaches a safe point)">Let through next</button>` : '') + '</span>';
+  }).join('') + '</div>';
+  else if (let_) h += `<div class="swq"><span class="${letAge > 10 * 60000 ? 'swover' : 'meta'}">Asked for ${esc(let_.id)} to go next${letAge > 10 * 60000 ? ', not picked up yet' : ''}.</span></div>`;
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
 }
 $('swstrip').onclick = async e => {
+  const let_ = e.target?.dataset?.let;
+  if (let_) {
+    e.target.disabled = true;
+    try { await post('/api/sw/letthrough', { id: let_ }); lastJson = ''; await load(); }
+    catch (err) { e.target.disabled = false; const m = $('swmsg'); if (m) m.textContent = err.message; }
+    return;
+  }
   const act = e.target?.dataset?.sw; if (!act) return;
   e.target.disabled = true;
   try { await post('/api/sw/' + act, {}); lastJson = ''; await load(); }

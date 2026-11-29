@@ -60,7 +60,7 @@ var app = builder.Build();
 // web site can't send that header without a preflight, which this server never allows), then Authorise. No endpoint
 // does its own check.
 // The endpoints that drive SOLIDWORKS or the PDM app on this PC: Authorise allows them only from this PC.
-string[] LocalOnly = ["/api/open", "/api/sw/start", "/api/sw/step", "/api/sw/action", "/api/sw/finish", "/api/sw/pause", "/api/sw/handback"];
+string[] LocalOnly = ["/api/open", "/api/sw/letthrough", "/api/sw/start", "/api/sw/step", "/api/sw/action", "/api/sw/finish", "/api/sw/pause", "/api/sw/handback"];
 var allowedHosts = settings.AllowedHosts.Select(h => h.ToLowerInvariant()).ToHashSet();
 app.Use(async (ctx, next) =>
 {
@@ -127,7 +127,10 @@ app.MapGet("/api/state", () =>
     var swLock = store.ReadOptional(Path.Combine(store.Sw, "lock.json"), problems);
     // A one-command lock whose SwCmd process has gone is stale (SwCmd takes it over): show SOLIDWORKS as free.
     if (swLock != null && (string?)swLock["kind"] == "command" && (int?)swLock["pid"] is int pid && !Running(pid)) swLock = null;
-    var sw = new { @lock = swLock, pause = store.ReadOptional(Path.Combine(store.Sw, "pause.json"), problems) };
+    // The SOLIDWORKS gate (docsriefs\sw-gate.md, 29 Nov): SwCmd's queue, and Grant's "let this one go next" while it waits.
+    var swQueue = store.ReadOptional(Path.Combine(store.Sw, "queue.json"), problems);
+    var swLet = store.ReadOptional(Path.Combine(store.Sw, "letthrough.json"), problems);
+    var sw = new { @lock = swLock, pause = store.ReadOptional(Path.Combine(store.Sw, "pause.json"), problems), queue = swQueue, letthrough = swLet };
     // The Desk's name and session groups from settings (labels and order; headings only when the file sets groups).
     var desk = new { name = settings.DeskName, groups = settings.SessionGroups, grouped = settings.GroupsFromFile, gates = settings.Gates };
     // The id rule (app\desk.md): a ticket from a session with a prefix in settings has an id starting with it.
@@ -796,6 +799,23 @@ app.MapPost("/api/sw/pause", (HttpRequest req) =>
 {
     Directory.CreateDirectory(store.Sw);
     if (!File.Exists(pauseFile)) store.Write(pauseFile, new JsonObject { ["requestedAt"] = Store.Now(), ["by"] = Who(req) });
+    return Results.Ok(new { ok = true });
+});
+// Let through next (sw-gate brief): Grant asks for queue item <id> to go next. SwCmd applies it on its next call (moves it
+// to the front, marks it urgent) and deletes the file. Only an item in the queue now, and one request at a time.
+app.MapPost("/api/sw/letthrough", async (HttpRequest req) =>
+{
+    var id = (string?)(await Body(req))?["id"];
+    if (string.IsNullOrWhiteSpace(id)) return Fail("Which job?");
+    var queue = store.Read(Path.Combine(store.Sw, "queue.json"), out _);
+    if (!(queue?["items"] as JsonArray ?? []).OfType<JsonObject>().Any(x => (string?)x["id"] == id)) return Fail("That job isn't in the SOLIDWORKS queue any more.");
+    var letFile = Path.Combine(store.Sw, "letthrough.json");
+    lock (store.Lock)
+    {
+        if (store.Read(letFile, out _) is { } pending && (string?)pending["id"] != id)
+            return Fail($"Already asked for {(string?)pending["id"]} to go next; wait until SwCmd has picked that up.");
+        store.Write(letFile, new JsonObject { ["id"] = id, ["by"] = Who(req), ["at"] = Store.Now() });
+    }
     return Results.Ok(new { ok = true });
 });
 app.MapPost("/api/sw/handback", async () =>

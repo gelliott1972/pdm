@@ -283,7 +283,7 @@ A **Pulse** button in the header swaps the three columns for the Pulse page: ape
 
 ```
 claude -p "/pulse" --model sonnet
-  --allowedTools "Read(C:/code/**),Glob,Grep,Bash(git -C C:/code/pdm log:*),Bash(git -C C:/code/apex log:*),Bash(git log:*),Bash(python C:/code/apex/.claude/skills/pulse/render.py),Bash(python C:\\code\\apex\\.claude\\skills\\pulse\\render.py),Edit(C:/code/pdm/desk/pulse/**)"
+  --allowedTools "Read(C:/code/**),Glob,Grep,Bash(git -C C:/code/pdm log:*),Bash(git -C C:/code/apex log:*),Bash(git -C C:/code/wireframe log:*),Bash(git log:*),Read(C:/PDM-work/sestp/runs/**/*.txt),Read(C:/PDM-work/sestp/runs/**/*.md),Bash(python C:/code/apex/.claude/skills/pulse/render.py),Bash(python C:\\code\\apex\\.claude\\skills\\pulse\\render.py),Edit(C:/code/pdm/desk/pulse/**)"
   --disallowedTools "Read(~/.aws/**),Read(~/.ssh/**),Read(~/.claude/**),Read(~/.config/**)"
 ```
 

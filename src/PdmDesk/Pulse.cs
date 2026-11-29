@@ -21,7 +21,7 @@ public sealed class Pulse(Store store, Settings settings)
     // The tools the headless run may use (Admin, 29 Nov): reads in C:\code only, git log in the two repos, writes only in
     // the pulse folder; secrets folders denied outright (a Read deny also covers Glob and Grep). No bypass flags.
     public static readonly string[] Args = ["-p", "/pulse", "--model", "sonnet",
-        "--allowedTools", "Read(C:/code/**),Glob,Grep,Bash(git -C C:/code/pdm log:*),Bash(git -C C:/code/apex log:*),Bash(git log:*),Bash(python C:/code/apex/.claude/skills/pulse/render.py),Bash(python C:\\code\\apex\\.claude\\skills\\pulse\\render.py),Edit(C:/code/pdm/desk/pulse/**)",
+        "--allowedTools", "Read(C:/code/**),Glob,Grep,Bash(git -C C:/code/pdm log:*),Bash(git -C C:/code/apex log:*),Bash(git -C C:/code/wireframe log:*),Bash(git log:*),Read(C:/PDM-work/sestp/runs/**/*.txt),Read(C:/PDM-work/sestp/runs/**/*.md),Bash(python C:/code/apex/.claude/skills/pulse/render.py),Bash(python C:\\code\\apex\\.claude\\skills\\pulse\\render.py),Edit(C:/code/pdm/desk/pulse/**)",
         "--disallowedTools", "Read(~/.aws/**),Read(~/.ssh/**),Read(~/.claude/**),Read(~/.config/**)"];
 
     public void Seen() => lastSeen = DateTime.UtcNow;

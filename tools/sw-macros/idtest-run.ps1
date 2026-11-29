@@ -15,7 +15,10 @@ $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmm')
 $base = "C:\PDM-work\idtest\$stamp"
 $t0 = Get-Date
 function Step($what, [scriptblock] $b) { Write-Host "== $what ($([int]((Get-Date) - $t0).TotalSeconds) s)"; & $b; if ($LASTEXITCODE -ne 0) { Write-Host "STOPPED at: $what (exit $LASTEXITCODE)"; & $SwCmd close-all --exit --as dev; & $SwCmd unlock --as dev; exit 1 } }
-Step 'lock' { & $SwCmd lock --as dev --purpose "ID survival test (A184) on a Pack and Go copy" --minutes 60 }
+# the lock first, on its own: if it isn't ours, stop at once and touch nothing (Admin 29 Nov: no close-all, no unlock)
+Write-Host "== lock"
+& $SwCmd lock --as dev --purpose "ID survival test (A184) on a Pack and Go copy" --minutes 60
+if ($LASTEXITCODE -ne 0) { Write-Host "STOPPED: no SOLIDWORKS lock for dev (exit $LASTEXITCODE). Nothing was done."; exit 1 }
 Step 'Pack and Go (reads P:\ only)' { & $SwCmd pack-and-go $Top "$base\model" --as dev }
 Step 'close SOLIDWORKS' { & $SwCmd close-all --exit --as dev }
 $copy = Get-ChildItem "$base\model" -Recurse -Filter (Split-Path $Top -Leaf) | Select-Object -First 1

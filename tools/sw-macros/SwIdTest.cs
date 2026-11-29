@@ -302,7 +302,7 @@ static class SwIdTest
                 if (owner != top) { int er = 0; sw.ActivateDoc3(top.GetTitle(), false, 0, ref er); }
                 top.ForceRebuild3(false);
                 var d = Take(top, F("pattern"));
-                Compare("4 pattern count +1", d0, d, null, pf.Name + " in " + Path.GetFileName(owner.GetPathName()) + ": " + was + " -> " + (was + 1) + " (ModifyDefinition " + mod + ")" + (mirror ? "; a mirror is in the model" : "; no mirror in this model"));
+                Compare("4 pattern count +1", d0, d, null, pf.Name + " in " + Path.GetFileName(owner.GetPathName()) + ": " + was + " -> " + (was + 1) + " (ModifyDefinition " + mod + ")" + (mirror ? "; a mirror is in the model (its instances are in the dumps)" : ""));
                 d0 = d;
             }
         }
@@ -398,6 +398,7 @@ static class SwIdTest
         }
         catch (Exception ex) { NotRun("8 delete + re-insert", ex.Message); }
 
+        NotRun("4b mirror", "not tested: no MirrorComponent model to test on (Admin 29 Nov; BC-07 is a separate mirrored model, not a feature)");
         File.WriteAllLines(Path.Combine(outDir, "survival.tsv"), table);
         Console.WriteLine("TABLE\t" + Path.Combine(outDir, "survival.tsv"));
         foreach (var l in table) Console.WriteLine("  " + l);

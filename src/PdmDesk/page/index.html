@@ -815,7 +815,7 @@ function swStrip() {
     const asked = let_ && let_.id === x.id;
     return `<span class="swqi${x.urgent ? ' urgent' : ''}">${i + 1}. <b>${esc(name(x.session || ''))}</b>${x.purpose ? ' · ' + esc(x.purpose) : ''}${x.minutes ? ` <span class="meta">about ${esc(x.minutes)} min</span>` : ''}${x.urgent ? ' <span class="swtag">urgent</span>' : ''}`
       + (asked ? ` <span class="${letAge > 10 * 60000 ? 'swover' : 'meta'}">asked to go next${letAge > 10 * 60000 ? ', not picked up yet' : ''}</span>`
-        : i > 0 || other ? ` <button class="b small" data-let="${esc(x.id)}" title="Move this job to the front (it goes as soon as the current holder reaches a safe point)">Let through next</button>` : '') + '</span>';
+        : !forOther && !(i === 0 && x.urgent) && (i > 0 || other) ? ` <button class="b small" data-let="${esc(x.id)}" title="Move this job to the front (it goes as soon as the current holder reaches a safe point)">Let through next</button>` : '') + '</span>';
   }).join('') + '</div>';
   else if (let_) h += `<div class="swq"><span class="${letAge > 10 * 60000 ? 'swover' : 'meta'}">Asked for ${esc(let_.id)} to go next${letAge > 10 * 60000 ? ', not picked up yet' : ''}.</span></div>`;
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }

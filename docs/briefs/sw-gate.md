@@ -38,6 +38,12 @@ Unchanged from desk-v2: between files or steps, with nothing unsaved and never h
 - A lock past its `until` by more than 30 min shows amber, "running over". A `letthrough.json` still there after 10 min shows "not picked up yet". `queue.json` only changes when the queue changes, so an old `updatedAt` on its own isn't a problem.
 - Anything missing is simply not shown.
 
+## Memory recycle (added 29 Nov, after the 77 GB leak; Grant OK via apex-admin)
+
+- `SwCmd status` also prints SOLIDWORKS's PID and private memory.
+- `SwCmd recycle --as <holder> [--limit-gb 20] [--force]`: only the lock holder may run it, and only with no documents open (otherwise exit 2). If private memory is over the limit (or `--force` is given), it exits SOLIDWORKS cleanly (ending it after 30 s if needed) and starts a fresh `SldWorks.Application.34`. It writes `lock.json` `lastRecycle {at, fromGB, oldPid, newPid}` and a line in `desk\swecycle.log`.
+- Sessions call it at a safe point between long jobs. The Desk shows "SOLIDWORKS restarted HH:MM (was N GB)".
+
 ## Test before use (Dev and App, no real SOLIDWORKS work)
 
 Two dummy roles take turns with a short `status` command. Check: queue order, the urgent yield and resume, Grant's Pause and Resume, a stale lock, and two `queue add` calls at once. Then one real round, by agreement with Grant.

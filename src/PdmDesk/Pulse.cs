@@ -21,7 +21,7 @@ public sealed class Pulse(Store store, Settings settings)
     // The tools the headless run may use (Admin, 29 Nov): reads in C:\code only, git log in the two repos, writes only in
     // the pulse folder; secrets folders denied outright (a Read deny also covers Glob and Grep). No bypass flags.
     public static readonly string[] Args = ["-p", "/pulse", "--model", "sonnet",
-        "--allowedTools", "Read(C:/code/**),Glob,Grep,Bash(git -C C:/code/pdm log:*),Bash(git -C C:/code/apex log:*),Bash(git log:*),Bash(python C:/code/apex/.claude/skills/pulse/render.py),Bash(python C:\\code\\apex\\.claude\\skills\\pulse\\render.py),Write(C:/code/pdm/desk/pulse/**)",
+        "--allowedTools", "Read(C:/code/**),Glob,Grep,Bash(git -C C:/code/pdm log:*),Bash(git -C C:/code/apex log:*),Bash(git log:*),Bash(python C:/code/apex/.claude/skills/pulse/render.py),Bash(python C:\\code\\apex\\.claude\\skills\\pulse\\render.py),Edit(C:/code/pdm/desk/pulse/**)",
         "--disallowedTools", "Read(~/.aws/**),Read(~/.ssh/**),Read(~/.claude/**),Read(~/.config/**)"];
 
     public void Seen() => lastSeen = DateTime.UtcNow;
@@ -92,9 +92,14 @@ public sealed class Pulse(Store store, Settings settings)
                 }
                 else code = p.ExitCode;
                 var o = await outText; var e = await errText;
-                var line = o.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.StartsWith("pulse:", StringComparison.OrdinalIgnoreCase)) ?? "";
+                // The run's own words, for when something goes wrong (overwritten each run).
+                try { File.WriteAllText(Path.Combine(Folder, "last-run.txt"), $"exit {code}{Environment.NewLine}--- stdout ---{Environment.NewLine}{o}{Environment.NewLine}--- stderr ---{Environment.NewLine}{e}"); } catch { }
+                var line = (o.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.Contains("pulse:", StringComparison.OrdinalIgnoreCase)) ?? "").Trim('`', ' ');
+                if (line.Length > 200) line = line[..200];
+                // Done when it exits 0 and wrote a new page; the "pulse:" line is shown when the run prints one.
+                var fresh = File.Exists(PagePath) && File.GetLastWriteTimeUtc(PagePath) >= start.AddSeconds(-1);
                 if (error == "" && code != 0) error = $"exit {code}: " + (e.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x != "") ?? o.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x != "") ?? "");
-                if (error == "" && line == "") error = "finished without its \"pulse:\" line";
+                if (error == "" && !fresh) error = @"finished without writing a new page (see pulse\last-run.txt)";
                 Finish(start, why, code, line, error);
             });
             return true;

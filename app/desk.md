@@ -283,11 +283,11 @@ A **Pulse** button in the header swaps the three columns for the Pulse page: ape
 
 ```
 claude -p "/pulse" --model sonnet
-  --allowedTools "Read(C:/code/**),Glob,Grep,Bash(git -C C:/code/pdm log:*),Bash(git -C C:/code/apex log:*),Bash(git log:*),Bash(python C:/code/apex/.claude/skills/pulse/render.py),Bash(python C:\\code\\apex\\.claude\\skills\\pulse\\render.py),Write(C:/code/pdm/desk/pulse/**)"
+  --allowedTools "Read(C:/code/**),Glob,Grep,Bash(git -C C:/code/pdm log:*),Bash(git -C C:/code/apex log:*),Bash(git log:*),Bash(python C:/code/apex/.claude/skills/pulse/render.py),Bash(python C:\\code\\apex\\.claude\\skills\\pulse\\render.py),Edit(C:/code/pdm/desk/pulse/**)"
   --disallowedTools "Read(~/.aws/**),Read(~/.ssh/**),Read(~/.claude/**),Read(~/.config/**)"
 ```
 
-No permission-bypass flags. One run at a time, killed after 10 minutes. Each run is appended to `pulse\runs.log` (start, end, why, exit code, the printed `pulse:` line, error). A failed run (exit not 0, no `pulse:` line, timeout, or Claude not starting) leaves the last page. **The 30-minute timer** is settings `pulse.auto` (default false; `pulse.everyMinutes`, default 30, 10 to 240): when on, it runs only while a Desk page has asked for the state in the last 30 minutes. It stays off until Grant decides (Desk A42). `pulse.claude` sets the Claude executable (default `claude`).
+Writes are an `Edit(...)` rule: Claude Code matches file writes against Edit rules, not Write rules (found in the first test run). No permission-bypass flags. One run at a time, killed after 10 minutes. Each run is appended to `pulse\runs.log` (start, end, why, exit code, the printed `pulse:` line, error). A failed run (exit not 0, no `pulse:` line, timeout, or Claude not starting) leaves the last page. **The 30-minute timer** is settings `pulse.auto` (default false; `pulse.everyMinutes`, default 30, 10 to 240): when on, it runs only while a Desk page has asked for the state in the last 30 minutes. It stays off until Grant decides (Desk A42). `pulse.claude` sets the Claude executable (default `claude`).
 
 ## Remote later (stage 2, item 8: built, switched off)
 

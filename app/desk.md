@@ -296,7 +296,20 @@ Every note box on the Desk (a ticket's answer or comment box, and Note to Admin)
 - **Model:** large-v3-turbo on the GPU (int8_float16) when the GPU has at least 3 GB free, else small on the CPU (int8); a GPU failure falls back to the CPU. A vocabulary prompt is built in (SHS, RHS, HST3-R, PROFIS, M12, hef, S2K, SAP2000, LS-08A-04-style screens, GNRIC- and 08X11- part numbers, Kevin, Eddy, Fiona, James). Models in `%LOCALAPPDATA%\PDM-Desk\models` (downloaded once with Grant's OK: large-v3-turbo 1.6 GB, small 0.5 GB); Python packages faster-whisper 1.2.1 with nvidia-cublas-cu12 and nvidia-cudnn-cu12 9 (also Grant's OK).
 - **Memory (Admin):** no resident process: the model lives only for one clip. One clip at a time. Refused, with the reason on the page, when free commit memory (GlobalMemoryStatusEx `ullAvailPageFile`) is under 10 GB. Measured on 29 Nov: about 4.5 to 6 s per 12-second clip, peak about 2.8 GB (GPU run) or 3.0 GB (CPU run) in the process. The process to look for in a memory report is **`python.exe` running `voice.py`**. It is outside the SOLIDWORKS gate (it doesn't use the seat).
 - **Log:** `<data>\voice\voice.log`, one line per clip: time, model, device, seconds, peak MB, free GB, length in characters, ok or the error. The words themselves aren't logged; the audio file is deleted after each clip.
-- Step 2 (spoken commands, each with a visible Confirm) is next.
+- **Step 2, spoken commands (29 Nov):** a **Say a command** button in the header (hold to talk, same local transcription). What was heard opens a panel at the bottom: "Heard: ..." and the proposed action with **Confirm** and **Cancel**; nothing happens until Confirm, and a command that doesn't fit shows why instead. Commands act on the ticket in the middle:
+
+  | Say | Does (after Confirm) |
+  | --- | --- |
+  | "answer B [with note ...]", "option 2", "go with yes" | answers a decision with that option (by key, number, or the start of its label), with the note |
+  | "accept the recommendation [note ...]" | answers with the recommended option |
+  | "comment ..." (or discuss, reply, ask) | posts the comment to the owner |
+  | "snooze [for] 4 hours", "snooze a day" | snoozes 1 to 24 hours |
+  | "dismiss" | dismisses an info ticket |
+  | "done [note ...]", "problem ..." | finishes a SOLIDWORKS job |
+  | "next ticket", "open A33" | shows that ticket (no change to anything) |
+  | "get update", "pulse" | starts a Pulse update and shows the Pulse tab |
+
+  They use the same routes as the buttons (`/api/answer`, `/api/discuss`, `/api/snooze`, `/api/dismiss`, `/api/sw/finish`, `/api/pulse/run`).
 
 ## Remote later (stage 2, item 8: built, switched off)
 

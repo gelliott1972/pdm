@@ -274,6 +274,9 @@ details.notstarted div { margin-top: 4px; }
 .pulseerr { margin-top: 8px; background: var(--red-soft); color: var(--red); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
 #pulseFrame { display: block; width: 100%; height: calc(100vh - 170px); min-height: 480px; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 #pulseBtn.on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.cmdpanel { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; width: min(640px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; box-shadow: var(--shadow), 0 8px 30px rgba(0,0,0,.2); padding: 14px 16px; }
+.cmdpanel .cmdwill { font-weight: 600; font-size: 15px; margin: 6px 0 10px; }
+.cmdpanel .cmderr { color: var(--red); margin: 6px 0 10px; }
 .microw { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .b.mic { display: inline-flex; gap: 6px; align-items: center; padding: 5px 10px; font-size: 12px; user-select: none; touch-action: none; }
 .b.mic.on { background: var(--red-soft); color: var(--red); border-color: var(--red); }
@@ -337,6 +340,7 @@ header, .swwrap, .banner, .boardwrap { max-width: 1600px; }
   <h1>{{deskName}}</h1>
   <span class="sum" id="sum"></span>
   <span class="ago" id="ago"></span>
+  <button type="button" class="b mic" id="cmdBtn" title="Hold and say a command for the ticket in the middle; you confirm before anything happens"><svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="3.5" y="0.8" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.5 6.5a4.5 4.5 0 0 0 9 0M6 11v2.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span>Say a command</span></button><span class="micmsg" id="cmdMsg"></span>
   <button class="b" id="pulseBtn" title="Pulse: the one-page overview of every work stream">Pulse</button>
   <button class="b notif" id="notif" aria-pressed="false" title="A sound and a desktop notice when a blocking ticket arrives or a session needs you (only while a Desk tab is open)">Notices: off</button>
   <span class="theme" id="theme" role="group" aria-label="Colours">
@@ -344,6 +348,7 @@ header, .swwrap, .banner, .boardwrap { max-width: 1600px; }
   </span>
 </header>
 <div class="banner" id="banner"></div>
+<div class="cmdpanel" id="cmdPanel" hidden></div>
 <div class="banner lag" id="lag"></div>
 <div class="swwrap"><div class="swstrip" id="swstrip"></div></div>
 <div class="pulsewrap" id="pulseView" hidden>
@@ -730,14 +735,8 @@ function drawMiddle(open, tickets) {
 // send as usual. Nothing is answered by voice. Recorded as 16 kHz 16-bit WAV in the page.
 let voiceBusy = false;
 const micSvg = '<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="3.5" y="0.8" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.5 6.5a4.5 4.5 0 0 0 9 0M6 11v2.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
-function addMic(ta) {
-  if (!ta || ta.dataset.mic) return;
-  ta.dataset.mic = '1';
-  const row = document.createElement('div'); row.className = 'microw';
-  row.innerHTML = `<button type="button" class="b mic" title="Hold to talk; let go to turn it into text here (on this PC)">${micSvg}<span>Hold to talk</span></button><span class="micmsg"></span>`;
-  ta.after(row);
-  const btn = row.querySelector('.mic'), msg = row.querySelector('.micmsg');
-  const say = (t, bad) => { msg.textContent = t; msg.classList.toggle('bad', !!bad); };
+// Hold-to-talk on a button: records while held, then turns the clip into text on this PC and hands it to onText.
+function holdToTalk(btn, say, onText, idle = 'Hold to talk') {
   let rec = null;
   const start = async e => {
     e.preventDefault(); if (rec || voiceBusy) return;
@@ -753,7 +752,7 @@ function addMic(ta) {
   const stop = async () => {
     if (!rec) return;
     const r = rec; rec = null;
-    btn.classList.remove('on'); btn.querySelector('span').textContent = 'Hold to talk';
+    btn.classList.remove('on'); btn.querySelector('span').textContent = idle;
     r.node.disconnect(); r.src.disconnect(); r.stream.getTracks().forEach(x => x.stop());
     const rate = r.ctx.sampleRate; r.ctx.close();
     if (Date.now() - r.t < 400) { voiceBusy = false; say('Hold the button while you talk.'); return; }
@@ -764,11 +763,7 @@ function addMic(ta) {
       if (!res.ok) throw new Error(j.error || 'The Desk said no (' + res.status + ').');
       const text = String(j.text || '').trim();
       if (!text) { say('Nothing heard; try again a little closer to the mic.'); return; }
-      const at = ta.selectionStart ?? ta.value.length, before = ta.value.slice(0, at), after = ta.value.slice(at);
-      const add = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
-      ta.value = before + add + after; ta.dispatchEvent(new Event('input', { bubbles: true }));
-      ta.focus(); ta.setSelectionRange((before + add).length, (before + add).length);
-      say(`Added (${j.seconds ?? '?'} s, ${j.device === 'cuda' ? 'GPU' : 'CPU'}). Check it, then send.`);
+      onText(text, j);
     } catch (err) { say(err.message, true); }
     finally { voiceBusy = false; }
   };
@@ -776,6 +771,101 @@ function addMic(ta) {
   btn.addEventListener('pointerup', stop); btn.addEventListener('pointerleave', stop); btn.addEventListener('pointercancel', stop);
   btn.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) start(e); });
   btn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') stop(); });
+}
+function addMic(ta) {
+  if (!ta || ta.dataset.mic) return;
+  ta.dataset.mic = '1';
+  const row = document.createElement('div'); row.className = 'microw';
+  row.innerHTML = `<button type="button" class="b mic" title="Hold to talk; let go to turn it into text here (on this PC)">${micSvg}<span>Hold to talk</span></button><span class="micmsg"></span>`;
+  ta.after(row);
+  const btn = row.querySelector('.mic'), msg = row.querySelector('.micmsg');
+  const say = (t, bad) => { msg.textContent = t; msg.classList.toggle('bad', !!bad); };
+  holdToTalk(btn, say, (text, j) => {
+    const at = ta.selectionStart ?? ta.value.length, before = ta.value.slice(0, at), after = ta.value.slice(at);
+    const add = (before && !/\s$/.test(before) ? ' ' : '') + text + (after && !/^\s/.test(after) ? ' ' : '');
+    ta.value = before + add + after; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.focus(); ta.setSelectionRange((before + add).length, (before + add).length);
+    say(`Added (${j.seconds ?? '?'} s, ${j.device === 'cuda' ? 'GPU' : 'CPU'}). Check it, then send.`);
+  });
+}
+
+// ---- Voice step 2: spoken commands (Grant, APEX-A194). "Say a command" in the header; what was heard becomes a proposed
+// action in a panel with Confirm and Cancel; nothing happens until Confirm. Commands act on the ticket in the middle:
+//   "answer A [with note ...]", "option 2 ...", "accept the recommendation [note ...]", "comment ...",
+//   "snooze [for] 4 hours | a day", "dismiss", "done [note ...]" / "problem ..." (a SOLIDWORKS job),
+//   "next ticket", "open A33", "pulse" / "get update" (Pulse).
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20 };
+const numOf = w => NUM[String(w).toLowerCase()] ?? (Number.isFinite(+w) ? +w : null);
+function parseCommand(raw) {
+  const text = raw.replace(/\s+/g, ' ').trim(), low = text.toLowerCase().replace(/[.!?]+$/, '');
+  const t = (state.tickets || []).find(x => x._file === shownKey);
+  const note = m => (m || '').replace(/^[\s,.:;-]+/, '').replace(/^(with |and )?(a |the )?(note|comment)s?[\s,.:;-]*/i, '').trim();
+  let m;
+  if (/^(get (an )?update|update (the )?pulse|pulse( update)?|refresh (the )?pulse)$/.test(low))
+    return { label: 'Get a new Pulse update', run: async () => { await post('/api/pulse/run', {}); showPulse(true); } };
+  if (/^(next|next ticket|skip)$/.test(low)) {
+    const k = nextAfter(shownKey); if (!k) return { error: 'There is no next ticket.' };
+    return { label: `Open the next ticket (${k})`, nav: true, run: async () => pick(k) };
+  }
+  if ((m = low.match(/^(?:open|show|go to)(?: ticket)? (.+)$/))) {
+    const want = m[1].replace(/[\s.]/g, '').toLowerCase();
+    const hit = (state.tickets || []).find(x => isOpen(x) && [x._file, x.id, listNum(x)].some(v => String(v || '').replace(/[\s.]/g, '').toLowerCase() === want));
+    return hit ? { label: `Open ${hit._file}`, nav: true, run: async () => pick(hit._file) } : { error: `No open ticket "${m[1]}".` };
+  }
+  if (!t) return { error: 'Open a ticket first: commands act on the ticket in the middle.' };
+  const id = t._file, done = async (path, body) => { await post(path, body); const c = cards.get(id); if (c) c.el.classList.add('gone'); lastJson = ''; setTimeout(load, 250); };
+  if ((m = low.match(/^snooze(?: it)?(?: for)? (a|an|one|\w+) (hours?|days?)$/))) {
+    const n = (m[1] === 'a' || m[1] === 'an') ? 1 : numOf(m[1]); const h = /day/.test(m[2]) ? n * 24 : n;
+    if (!h || h < 1 || h > 24) return { error: 'Snooze for 1 to 24 hours (or a day).' };
+    return { label: `Snooze ${id} for ${h === 24 ? 'a day' : h + (h === 1 ? ' hour' : ' hours')}`, run: () => done('/api/snooze', { id, hours: h }) };
+  }
+  if (/^dismiss( it| this)?$/.test(low)) {
+    if (t.type !== 'info') return { error: 'Only an info ticket can be dismissed.' };
+    return { label: `Dismiss ${id}`, run: () => done('/api/dismiss', { id }) };
+  }
+  if ((m = text.match(/^(done|problem)\b(.*)$/i))) {
+    if (t.type !== 'sw-job') return { error: '"Done" and "Problem" are for a SOLIDWORKS job.' };
+    const choice = m[1].toLowerCase(), n2 = note(m[2]);
+    if (choice === 'problem' && !n2) return { error: 'Say what the problem is, e.g. "problem the hole is too small".' };
+    return { label: `${choice === 'done' ? 'Done' : 'Problem'} on ${id}${n2 ? `, note: "${n2}"` : ''}`, run: () => done('/api/sw/finish', { id, choice, note: n2 }) };
+  }
+  if ((m = text.match(/^(?:comment|discuss|reply|ask)\b[\s,:;-]*(.+)$/i))) {
+    return { label: `Comment on ${id} to ${name(t.owner)}: "${m[1].trim()}"`, run: () => done('/api/discuss', { id, text: m[1].trim() }) };
+  }
+  if ((t.type || 'decision') !== 'decision') return { error: 'Answer this kind of ticket on its card; spoken answers are for decisions.' };
+  const opts = t.options || [];
+  if ((m = text.match(/^accept(?:ed)? (?:the )?recommend(?:ation|ed)\b(.*)$/i))) {
+    const o = opts.find(x => x.key === t.recommended); if (!o) return { error: 'This ticket has no recommendation.' };
+    const n2 = note(m[1]);
+    return { label: `Answer ${id}: ${o.label || o.key} (the recommendation)${n2 ? `, note: "${n2}"` : ''}`, run: () => done('/api/answer', { id, choice: o.key, note: n2 }) };
+  }
+  if ((m = text.match(/^(?:answer|choose|pick|option|go with)\s+(?:option\s+)?([a-z0-9]+)\b(.*)$/i))) {
+    const w = m[1].toLowerCase(), i = numOf(w);
+    const o = opts.find(x => String(x.key).toLowerCase() === w) || (i && opts[i - 1]) || opts.find(x => String(x.label || '').toLowerCase().startsWith(w));
+    if (!o) return { error: `This ticket has no option "${m[1]}" (it has ${opts.map(x => x.key).join(', ') || 'none'}).` };
+    const n2 = note(m[2]);
+    return { label: `Answer ${id}: ${o.label || o.key}${n2 ? `, note: "${n2}"` : ''}`, run: () => done('/api/answer', { id, choice: o.key, note: n2 }) };
+  }
+  return { error: 'Not a command I know. Say e.g. "answer A with note ...", "comment ...", "snooze 4 hours", "next ticket" or "get update".' };
+}
+function showCommand(text, cmd) {
+  const box = $('cmdPanel'); box.hidden = false;
+  box.innerHTML = `<div class="meta">Heard: "${esc(text)}"</div>`
+    + (cmd.error ? `<div class="cmderr">${esc(cmd.error)}</div><div class="acts"><button class="b" data-cmd="close">Close</button></div>`
+      : `<div class="cmdwill">${esc(cmd.label)}?</div><div class="acts"><button class="b primary" data-cmd="ok">Confirm</button><button class="b" data-cmd="close">Cancel</button><span class="msg"></span></div>`);
+  box.onclick = async e => {
+    const b = e.target.closest('[data-cmd]'); if (!b) return;
+    if (b.dataset.cmd === 'close') { box.hidden = true; return; }
+    b.disabled = true;
+    try { await cmd.run(); box.hidden = true; }
+    catch (err) { box.querySelector('.msg').textContent = err.message; b.disabled = false; }
+  };
+  box.querySelector('[data-cmd="ok"]')?.focus();
+}
+{
+  const btn = $('cmdBtn'), msg = $('cmdMsg');
+  const say = (t, bad) => { msg.textContent = t; msg.classList.toggle('bad', !!bad); };
+  holdToTalk(btn, say, text => { say(''); showCommand(text, parseCommand(text)); }, 'Say a command');
 }
 // 16 kHz mono 16-bit PCM WAV from the recorded chunks.
 function toWav(chunks, rate) {

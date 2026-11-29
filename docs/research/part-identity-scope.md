@@ -47,6 +47,34 @@ Matching on position (revit-fiona's file + configuration + transform) works for 
 | Pattern or mirror instances when the pattern changes | **Unknown: to test.** Likely regenerated. |
 | A component moved into a different subassembly | New chain (correct: it's a different place in the tree) |
 
+### What Revit needs (revit-fiona, 29 Nov)
+
+1. **The key is per instance**, not per part file: one file is used many times. So the instance ID chain in (b) is the main key, and the part UID in (a) is a supporting key.
+2. **Multi-body parts:** one body is one Revit part, so the key is the instance ID chain + a body number.
+3. **On every row** of positions.txt and the delta.
+4. Revit carries it as one more text parameter, `APEX_Guid`, beside APEX_Occ. It's filled once by matching, and added under the A126 routine with a re-import.
+
+**The body number.** SOLIDWORKS bodies have names (e.g. "Structural Member1[1]", or cut-list names in weldments) and persistent reference IDs (`GetPersistReference3` on IBody2, reported to come back empty or change after moves). Neither is designed as a stable ID. The plan: use the body's name plus its order within the part, written by the exporter, and **test** whether it survives a rebuild, a feature edit (e.g. a length change) and a configuration switch. If it doesn't, the fallback is the body's place in the part's own geometry (its centroid in part axes, rounded), which Revit can match again.
+
+**So the full key is:** instance ID chain (from the top assembly) + body number, plus the part UID and PartNo for information, on every row.
+
+## Survival test (one SOLIDWORKS slot of about 45-60 min, on a Pack and Go copy, never the vault)
+
+Grant: survival test first (Desk apex-admin-132).
+
+| Test | Check, per instance and per body |
+| --- | --- |
+| Rename a component's file | ID chain unchanged; body numbers unchanged |
+| Pack and Go to a new folder | Both unchanged |
+| Replace Components (the same file, another configuration; and another file) | Does the ID survive? |
+| Change a pattern count, mirror | Which instances keep their IDs |
+| Move a component into another subassembly | New chain (expected) |
+| Feature edit on a multi-body part (a length change), rebuild | Body names, order and count unchanged? |
+| Configuration switch on a multi-body part | Body numbering stays matched? |
+| Delete and re-insert | New ID (expected) |
+
+The result decides between the ID chain + body name, or the ID chain + a centroid-based body key.
+
 ## Effort
 
 | Piece | Who | Time |

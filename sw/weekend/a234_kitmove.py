@@ -11,7 +11,7 @@ for l in open(xf, encoding='utf-8-sig'):
     f = l.rstrip('\n').split('\t')
     if f[0] == 'COMP' and '/' not in f[1]:
         comps[f[1]] = (f[2].upper(), [float(x) for x in f[4].split('|')[1].split()])
-rails = [o for fn, o in comps.values() if fn == '08XXX-BRA-01.SLDPRT']
+rails = [o for fn, o in comps.values() if fn.upper() in ('08XXX-BRA-01.SLDPRT', '08X11-BRA-01.SLDPRT')]  # A245: before or after the rename
 lines, kinds = [], {}
 for name, (fn, o) in sorted(comps.items()):
     if not fn.startswith('FAST-'):

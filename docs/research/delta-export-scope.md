@@ -62,6 +62,23 @@ Expected run time for a small change: about 10 to 25 min, instead of 45 to 100 m
   3. Say whether fasteners (meshes today) and the LED tiles are in the delta or declared unchanged, and repeat the LED face block (A49 axes) in the README.
 - **When Revit still wants a full export:** the LED datum or the top assembly's axes change; the base pin isn't the one the Revit file was last proven against (no gaps in the chain); wide renumbering or a whole sub-assembly swapped; before any issue to WDI (a full compare costs Revit about a minute); or more than about a third of the part files changed.
 
+## revit-fiona's trial on copies (29 Nov)
+
+- **It works for REPLACED parts.** A delta built from two full exports (A-06, 14 sleeves) went through one script and gave sheets byte-identical to the full compare, and a whole-model compare afterwards showed 0 differences. A-11 classified the same as the full compare (12 replaced, 156 added, 276 removed).
+- **Not yet proven through the delta route:** MOVED, REMOVED and ADDED.
+- **Corrections to revit-fiona's first reply:**
+  - Per-part STEPs would work: the family-to-part offset is constant per family. But multi-body parts need one offset per body, so the small top-assembly STEP stays version 1.
+  - Matching by file + configuration + transform: steel 264 of 264 rows matched. **Fasteners don't match reliably** that way (bolt, washer and nut are coaxial, and Revit's fastener families are named by PartNo).
+- **New requests:**
+  1. PartNo on every row of positions.txt and delta.csv, to tell coaxial fasteners apart and find the family. Not as the key.
+  2. positions.txt at the old pin as well as the new one, so the old transforms are real and REMOVED rows have a path. Our runs already keep positions.txt; the older pins may not have one.
+  3. In the changed-parts STEP, one product per changed instance, named with the SOLIDWORKS instance path. Regular patterns (sleeves 600 apart) once gave a false position match.
+  4. If cheap, the STEP occurrence number per instance. Ours (-10) aren't the STEP's (#8).
+  5. For multi-body parts, which body changed.
+- Still wanted: the whole-model check list with a geometry stamp, and a full export as an audit before each issue.
+
+Requests 1, 2 and 5 look cheap. Requests 3 and 4 need SwSestp work (renaming products on export, and reading the STEP order), to be sized by SW.
+
 ## What this changes
 
 - The Revit end needs no new work for version 1, beyond reading delta.csv and the check list.

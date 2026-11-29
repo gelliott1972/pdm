@@ -5,6 +5,9 @@ not changed; this runs SwSestp2.exe, only in the agreed SOLIDWORKS test slot unt
     used only for the same set.
   - --plain also skips END STEEL (SwSestp2 export --plain). --full-check: END STEEL also cut the old way, to compare.
   - the squaring time limit counts only the configurations squared.
+  - positions.txt gets PartNo as its last column (A177/A179, Admin 29 Nov), read with Document Manager from the sandbox
+    model after the export: the configuration's PartNo, else its parent configuration's (a derived <As Welded>), else the
+    file's, else blank. Readers that take the first five columns are unchanged.
 
 Square-edge STEP (SESTP) export, sandbox only (Grant, SW window, 22 Nov 2026).
 
@@ -282,6 +285,10 @@ def cmd_run(a):
     times['Export (open, 2 STEPs, checks)'] = time.time() - t
     export_ok = rc == 0
 
+    t = time.time()
+    pn = add_partnos(os.path.join(rd, 'positions.txt'), model)
+    times['PartNos (Document Manager)'] = time.time() - t
+    say('PARTNOS', pn)
     before, after = positions(os.path.join(rd, 'positions-before.txt')), positions(os.path.join(rd, 'positions.txt'))
     moved = [n for n in before if n not in after or any(abs(x - y) > 0.01 for x, y in zip(before[n][2], after[n][2]))]
     say('POSITIONS', len(before), 'before,', len(after), 'after;', len(moved), 'moved or missing', moved[:10])
@@ -300,6 +307,38 @@ def cmd_run(a):
     say('RESULT', 'OK' if good else 'PROBLEMS (see log.txt; the sandbox model is kept for a look)')
     write_notes(rd, a, vault, plan, before, moved, good, times)
     return 0 if good else 1
+
+
+def add_partnos(pos_file, model):
+    """A177/A179: PartNo as the last column of each COMP line, from a Document Manager probe of the sandbox model (no
+    SOLIDWORKS): the configuration's, else its parent configuration's, else the file's, else blank."""
+    if not os.path.exists(pos_file):
+        return 'no positions.txt'
+    out = os.path.join(os.path.dirname(pos_file), '_dmpartnos')
+    shutil.rmtree(out, ignore_errors=True)
+    run([os.path.join(PDM, 'tools', 'DmProbe', 'bin', 'DmProbe.exe'), model, out], quiet=True, timeout=1800)
+    import csv
+    files = {r['file'].upper(): r for r in csv.DictReader(open(os.path.join(out, 'files.csv'), encoding='utf-8-sig'))}
+    cfgs = {(r['file'].upper(), r['config']): r for r in csv.DictReader(open(os.path.join(out, 'configs.csv'), encoding='utf-8-sig'))}
+    shutil.rmtree(out, ignore_errors=True)
+    stats = {'config': 0, 'parent': 0, 'file': 0, 'blank': 0}
+    lines = []
+    for l in open(pos_file, encoding='utf-8'):
+        f = l.rstrip('\n').split('\t')
+        if f[0] == 'COMP' and len(f) >= 5:
+            fn, cfg = f[2].upper(), f[3][1:-1] if f[3].startswith('<') and f[3].endswith('>') else f[3]
+            r = cfgs.get((fn, cfg)); src, pn = 'config', (r or {}).get('PartNo', '')
+            if not pn and r and r.get('parent_config'):
+                pn, src = (cfgs.get((fn, r['parent_config'])) or {}).get('PartNo', ''), 'parent'
+            if not pn:
+                pn, src = files.get(fn, {}).get('file_PartNo', ''), 'file'
+            if not pn:
+                src = 'blank'
+            stats[src] += 1
+            f = f[:5] + [pn]
+        lines.append('\t'.join(f))
+    open(pos_file, 'w', encoding='utf-8', newline='\n').write('\n'.join(lines) + '\n')
+    return ', '.join('%s %d' % kv for kv in stats.items())
 
 
 def configs_of(path):
@@ -423,6 +462,7 @@ def write_notes(rd, a, vault, plan, before, moved, good, times):
          '  ' + ', '.join(x[0] for x in plan),
         ] + (['  Plain-extrude parts squared with every body counted: ' + ', '.join(sorted(PLAIN_SHAPE))] if PLAIN_SHAPE else []) + ["  " + n for n in a.note] + [
          'Positions: %d active components; %d moved while squaring or exporting.' % (len(before), len(moved)),
+         "positions.txt columns: COMP, instance, file, <configuration>, transform, PartNo (last; from Document Manager: the configuration's, else its parent configuration's, else the file's, else blank).",
          '',
          'LED face (APEX-A49):'] + ['  ' + c.strip() for c in corner] + [
          '',

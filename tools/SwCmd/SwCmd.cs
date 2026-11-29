@@ -88,8 +88,11 @@
 //   status (any time) prints the lock and pause state first. A running command is never interrupted.
 //   status never starts SOLIDWORKS: with none running it says "not running". No command starts SOLIDWORKS while
 //   another role holds the lock (5).
+// The gate (APEX-A181, docs\briefs\sw-gate.md, 29 Nov; Queue.cs): queue add/list/remove, a free lock goes only to the
+//   queue's head (5 otherwise; grant always), lock --minutes <n> sets "until", step --as <role> <text> sets "step",
+//   letthrough.json is applied on every call, and an urgent head asks a round's holder to yield (pause.json {for}).
 // Build (from tools\SwCmd, after copying the interop DLLs from tools\sw-macros\bin into bin\):
-//   csc /platform:x64 /r:Microsoft.VisualBasic.dll /r:bin\SolidWorks.Interop.sldworks.dll /r:bin\SolidWorks.Interop.swconst.dll /out:bin\SwCmd.exe SwCmd.cs DialogWatch.cs Place.cs Material.cs CutListProp.cs
+//   csc /platform:x64 /r:Microsoft.VisualBasic.dll /r:bin\SolidWorks.Interop.sldworks.dll /r:bin\SolidWorks.Interop.swconst.dll /r:System.Web.Extensions.dll /out:bin\SwCmd.exe SwCmd.cs DialogWatch.cs Place.cs Material.cs CutListProp.cs Queue.cs
 
 using System;
 using System.Collections.Generic;
@@ -118,14 +121,14 @@ static partial class SwCmd
             { if (i + 1 >= args.Length) return Usage(); (args[i] == "--dim" ? dimArgs : suppressArgs).Add(args[++i]); }
             else if (args[i] == "--accept-gone")
             { if (i + 1 >= args.Length) return Usage(); acceptGone.Add(args[++i].Trim()); }
-            else if (args[i] == "--config" || args[i] == "--as" || args[i] == "--purpose" || args[i] == "--round" || args[i] == "--src-config" || args[i] == "--from" || args[i] == "--tolerance" || args[i] == "--db"
+            else if (args[i] == "--config" || args[i] == "--as" || args[i] == "--purpose" || args[i] == "--round" || args[i] == "--src-config" || args[i] == "--from" || args[i] == "--tolerance" || args[i] == "--db" || args[i] == "--minutes"
                 || args[i] == "--body" || args[i] == "--item" || args[i] == "--where-value")
             { if (i + 1 >= args.Length) return Usage(); opts[args[i].Substring(2)] = args[++i]; }
             else if (args[i].StartsWith("--")) opts[args[i].Substring(2)] = "yes";
             else pos.Add(args[i]);
         }
         string cmd = args[0].ToLowerInvariant();
-        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "config", "exit", "all", "save", "checked-out", "copy", "top", "json", "as", "purpose", "force", "round", "src-config", "from", "tolerance", "db", "all-configs", "body", "item", "where-value" };
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "config", "exit", "all", "save", "checked-out", "copy", "top", "json", "as", "purpose", "force", "round", "src-config", "from", "tolerance", "db", "all-configs", "body", "item", "where-value", "minutes", "urgent" };
         if (opts.ContainsKey("round") && cmd != "form-sub" && cmd != "save-as" && cmd != "new-asm") { Console.Error.WriteLine("--round is only for form-sub, save-as and new-asm"); return 2; }
         if (opts.ContainsKey("tolerance"))
         {
@@ -142,6 +145,8 @@ static partial class SwCmd
         if (excepts.Count > 0 && cmd != "form-sub") { Console.Error.WriteLine("--except is only for form-sub"); return 2; }
         if (acceptGone.Count > 0 && cmd != "form-sub" && cmd != "dissolve" && cmd != "swap-asm") { Console.Error.WriteLine("--accept-gone is only for form-sub, dissolve and swap-asm"); return 2; }
         foreach (var k in opts.Keys) if (!known.Contains(k)) { Console.Error.WriteLine("Unknown option: --" + k); return 2; }
+        if (opts.ContainsKey("minutes") && cmd != "lock" && cmd != "queue") { Console.Error.WriteLine("--minutes is only for lock and queue add"); return 2; }
+        if (opts.ContainsKey("urgent") && cmd != "queue") { Console.Error.WriteLine("--urgent is only for queue add"); return 2; }
         bool checkedOut = opts.ContainsKey("checked-out"), save = opts.ContainsKey("save");
         if (opts.ContainsKey("json"))
         {
@@ -161,6 +166,7 @@ static partial class SwCmd
         switch (cmd)
         {
             case "status": case "close-all": case "lock": case "unlock": if (pos.Count != 0) return Usage(); break;
+            case "queue": case "step": if (pos.Count == 0) return Usage(); break;
             case "close":
                 if (pos.Count != 1) return Usage(); refusal = ReadRefusal(pos[0]); break;
             case "open": case "check-open": case "rebuild":
@@ -280,7 +286,13 @@ static partial class SwCmd
         // command is refused while Grant has asked for SOLIDWORKS (4) or someone else holds it (5).
         string role = (opts.ContainsKey("as") ? opts["as"] : "unknown").Trim().ToLowerInvariant();
         if (role == "" || role.Any(ch => !(char.IsLetterOrDigit(ch) || ch == '-' || ch == '_'))) { Console.Error.WriteLine("Bad --as role: " + role); return 2; }
-        if (cmd == "lock") return LockRound(role, opts.ContainsKey("purpose") ? opts["purpose"] : "");
+        ApplyGate();   // every call: a waiting letthrough.json, and an urgent head asking a round to yield
+        if (cmd == "queue") return QueueCommand(pos, opts, role);
+        if (cmd == "step") return Step(role, pos);
+        int lockMinutes = 0;
+        if (cmd == "lock" && opts.ContainsKey("minutes") && (!int.TryParse(opts["minutes"], out lockMinutes) || lockMinutes < 1 || lockMinutes > 24 * 60))
+        { Console.Error.WriteLine("--minutes <1..1440>"); return 2; }
+        if (cmd == "lock") return LockRound(role, opts.ContainsKey("purpose") ? opts["purpose"] : "", lockMinutes);
         if (cmd == "unlock") return Unlock(role, opts.ContainsKey("force"));
         if (cmd != "status")
         {
@@ -288,6 +300,9 @@ static partial class SwCmd
             if (g != 0) return g;
         }
         formSubExcepts = excepts;
+        // Gate tests (sw-gate.md): with SWCMD_GATE_TEST=1 a command that passes the gate stops here, SOLIDWORKS untouched.
+        if (System.Environment.GetEnvironmentVariable("SWCMD_GATE_TEST") == "1")
+        { Console.WriteLine("GATE PASSED for " + role + " (test: SOLIDWORKS not touched)"); ReleaseCommandLock(); return 0; }
         try { return Run(cmd, pos, opts, config, save, checkedOut); }
         finally { ReleaseCommandLock(); }
     }
@@ -398,7 +413,7 @@ static partial class SwCmd
     static string PauseFile { get { return Path.Combine(DeskSw, "pause.json"); } }
     static bool ownsCommandLock = false;
 
-    class LockInfo { public string Holder, Purpose, Since, Kind; public int Pid; public bool Unreadable; }
+    class LockInfo { public string Holder, Purpose, Since, Kind, Until, QueueId, Step; public int Pid; public bool Unreadable; }
 
     static LockInfo ReadLock()
     {
@@ -411,7 +426,8 @@ static partial class SwCmd
             return !m.Success ? null : (m.Groups[2].Success && m.Groups[1].Value.StartsWith("\"") ? m.Groups[2].Value.Replace("\\\"", "\"").Replace("\\\\", "\\") : m.Groups[3].Value);
         };
         int pid; int.TryParse(f("pid") ?? "", out pid);
-        var li = new LockInfo { Holder = (f("holder") ?? "?").ToLowerInvariant(), Purpose = f("purpose") ?? "", Since = f("since") ?? "", Kind = f("kind") ?? "round", Pid = pid };
+        var li = new LockInfo { Holder = (f("holder") ?? "?").ToLowerInvariant(), Purpose = f("purpose") ?? "", Since = f("since") ?? "", Kind = f("kind") ?? "round", Pid = pid,
+            Until = f("until"), QueueId = f("queueId"), Step = f("step") };
         if (li.Holder == "?") li.Unreadable = true;
         return li;
     }
@@ -424,8 +440,15 @@ static partial class SwCmd
 
     static string LockJson(string holder, string purpose, string kind)
     {
-        return "{\"holder\":" + J(holder) + ",\"purpose\":" + J(purpose) + ",\"since\":" + J(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"))
-            + ",\"kind\":" + J(kind) + ",\"pid\":" + (kind == "command" ? System.Diagnostics.Process.GetCurrentProcess().Id.ToString() : "0") + "}";
+        return LockJson(new LockInfo { Holder = holder, Purpose = purpose, Since = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), Kind = kind,
+            Pid = kind == "command" ? System.Diagnostics.Process.GetCurrentProcess().Id : 0 });
+    }
+
+    // until (the holder's estimate), queueId (the queue item it runs) and step (where the round is) only when set.
+    static string LockJson(LockInfo l)
+    {
+        return "{\"holder\":" + J(l.Holder) + ",\"purpose\":" + J(l.Purpose ?? "") + ",\"since\":" + J(l.Since) + ",\"kind\":" + J(l.Kind) + ",\"pid\":" + l.Pid
+            + (l.Until != null ? ",\"until\":" + J(l.Until) : "") + (l.QueueId != null ? ",\"queueId\":" + J(l.QueueId) : "") + (l.Step != null ? ",\"step\":" + J(l.Step) : "") + "}";
     }
 
     // Takes the lock only if nobody has it (the rename fails if lock.json exists, so two callers can't both win).
@@ -448,7 +471,8 @@ static partial class SwCmd
 
     static string Describe(LockInfo l)
     {
-        return l.Holder + (l.Purpose != "" ? " (" + l.Purpose + ")" : "") + (l.Since != "" ? " since " + l.Since : "") + (l.Kind == "command" ? ", one command" : ", a round");
+        return l.Holder + (l.Purpose != "" ? " (" + l.Purpose + ")" : "") + (l.Since != "" ? " since " + l.Since : "") + (l.Until != null ? " until about " + l.Until : "")
+            + (l.Step != null ? ", at: " + l.Step : "") + (l.Kind == "command" ? ", one command" : ", a round");
     }
 
     // Before a command: 4 = paused for Grant, 5 = SOLIDWORKS held by someone else, 0 = go (lock taken if free).
@@ -461,10 +485,10 @@ static partial class SwCmd
         {
             var l = ReadLock();
             if (Stale(l)) { try { File.Delete(LockFile); } catch { } l = null; }
-            bool paused = File.Exists(PauseFile);
-            if (paused && role != "grant" && !(l != null && l.Holder == role && l.Kind == "round" && SafePointCommands.Contains(cmd)))
+            var pause = ReadPause();
+            if (!PassesPause(pause, role) && !(l != null && l.Holder == role && l.Kind == "round" && SafePointCommands.Contains(cmd)))
             {
-                Console.Error.WriteLine("PAUSED: paused: Grant has asked for SOLIDWORKS (" + PauseFile + "). Nothing was done."
+                Console.Error.WriteLine("PAUSED: paused: " + PauseText(pause) + " (" + PauseFile + "). Nothing was done."
                     + (l != null && l.Holder == role && l.Kind == "round" ? " You hold a round: save or close-all to a safe point, then unlock." : ""));
                 return 4;
             }
@@ -473,6 +497,9 @@ static partial class SwCmd
             if (l != null && l.Kind == "command" && l.Pid != System.Diagnostics.Process.GetCurrentProcess().Id)
             { Console.Error.WriteLine("IN USE: another SwCmd for " + role + " is running (process " + l.Pid + "). Nothing was done."); return 5; }
             if (l != null) return 0;   // the caller's own round: it keeps the lock
+            string qr;
+            try { qr = QueueRefusal(role); } catch (IOException ex) { Console.Error.WriteLine("IN USE: " + ex.Message); return 5; }
+            if (qr != null) { Console.Error.WriteLine("IN USE: SOLIDWORKS is free, but " + qr + ". Nothing was done."); return 5; }
             if (TryCreateLock(LockJson(role, purpose, "command"))) { ownsCommandLock = true; return 0; }
         }
         Console.Error.WriteLine("IN USE: could not take " + LockFile + ". Nothing was done.");
@@ -487,16 +514,32 @@ static partial class SwCmd
         ownsCommandLock = false;
     }
 
-    static int LockRound(string role, string purpose)
+    static int LockRound(string role, string purpose, int minutes)
     {
         var l = ReadLock();
         if (Stale(l)) { try { File.Delete(LockFile); } catch { } l = null; }
-        if (File.Exists(PauseFile) && role != "grant") { Console.Error.WriteLine("PAUSED: paused: Grant has asked for SOLIDWORKS. No lock taken."); return 4; }
+        var pause = ReadPause();
+        if (!PassesPause(pause, role)) { Console.Error.WriteLine("PAUSED: paused: " + PauseText(pause) + ". No lock taken."); return 4; }
         if (l != null && (l.Unreadable || l.Holder != role)) { Console.Error.WriteLine("IN USE: SOLIDWORKS is held by " + Describe(l) + ". No lock taken."); return 5; }
-        string json = LockJson(role, purpose ?? "", "round");
-        if (l != null) { ReplaceLock(json); Console.WriteLine("Lock renewed for " + role + ": " + (purpose ?? "")); return 0; }
-        if (!TryCreateLock(json)) { Console.Error.WriteLine("IN USE: someone took the lock first. No lock taken."); return 5; }
-        Console.WriteLine("Locked SOLIDWORKS for " + role + ": " + (purpose ?? ""));
+        string until = minutes > 0 ? DateTime.UtcNow.AddMinutes(minutes).ToString("yyyy-MM-ddTHH:mm:ssZ") : null;
+        if (l != null)
+        {
+            if (l.Kind != "round") { Console.Error.WriteLine("IN USE: another SwCmd for " + role + " is running (process " + l.Pid + "). No lock taken."); return 5; }
+            l.Purpose = purpose != "" ? purpose : l.Purpose;   // the round keeps its since, queueId and step
+            if (until != null) l.Until = until;
+            ReplaceLock(LockJson(l));
+            Console.WriteLine("Lock renewed for " + role + ": " + l.Purpose + (l.Until != null ? ", until about " + l.Until : ""));
+            return 0;
+        }
+        string qr;
+        try { qr = QueueRefusal(role); } catch (IOException ex) { Console.Error.WriteLine("IN USE: " + ex.Message + ". No lock taken."); return 5; }
+        if (qr != null) { Console.Error.WriteLine("IN USE: SOLIDWORKS is free, but " + qr + ". No lock taken."); return 5; }
+        var mine = new LockInfo { Holder = role, Purpose = purpose ?? "", Since = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), Kind = "round", Until = until };
+        if (!TryCreateLock(LockJson(mine))) { Console.Error.WriteLine("IN USE: someone took the lock first. No lock taken."); return 5; }
+        string qid = null;
+        try { qid = TakeQueueItem(role); } catch (IOException ex) { Console.Error.WriteLine("Queue: " + ex.Message + " (your item stays queued)"); }
+        if (qid != null) { mine.QueueId = qid; ReplaceLock(LockJson(mine)); }
+        Console.WriteLine("Locked SOLIDWORKS for " + role + ": " + (purpose ?? "") + (until != null ? ", until about " + until : "") + (qid != null ? " (queue item " + qid + ")" : ""));
         return 0;
     }
 
@@ -505,8 +548,26 @@ static partial class SwCmd
         var l = ReadLock();
         if (l == null) { Console.WriteLine("No lock to clear."); return 0; }
         if (l.Holder != role && !force && !Stale(l)) { Console.Error.WriteLine("REFUSED: the lock is held by " + Describe(l) + "; only it can unlock (or --force)."); return 5; }
+        var pause = ReadPause();
         File.Delete(LockFile);
-        Console.WriteLine("Unlocked (was " + Describe(l) + ")" + (File.Exists(PauseFile) ? ". Grant has asked for SOLIDWORKS (pause.json)." : ""));
+        Console.WriteLine("Unlocked (was " + Describe(l) + ")");
+        if (pause.Exists && pause.forSession != null)
+        {
+            if (l.Holder == pause.forSession)
+            {   // the let-through is done: its pause goes, and the round it displaced (next in the queue) can lock again
+                try { File.Delete(PauseFile); Console.WriteLine("Let-through for " + l.Holder + " done: pause.json cleared."); } catch { }
+            }
+            else if (l.Kind == "round" && !Stale(l) && l.Holder != "grant")
+            {
+                try { Requeue(l, pause.forSession); } catch (IOException ex) { Console.Error.WriteLine("Queue: " + ex.Message + " (not re-queued: queue add yourself)"); }
+            }
+        }
+        else if (pause.Exists)
+        {   // yielded to Grant's Pause: first in the queue again, so others waiting can't take its turn when he resumes
+            Console.WriteLine("Grant has asked for SOLIDWORKS (pause.json).");
+            if (l.Kind == "round" && !Stale(l) && l.Holder != "grant" && l.Holder == role)
+                try { Requeue(l, null); } catch (IOException ex) { Console.Error.WriteLine("Queue: " + ex.Message + " (not re-queued: queue add yourself)"); }
+        }
         return 0;
     }
 
@@ -514,6 +575,7 @@ static partial class SwCmd
     {
         switch (cmd)
         {
+            case "queue": case "step": return false;
             case "replace": case "save-virtual": return i == 0 || i == 2;
             case "set-config": case "delete": case "delete-config": case "move": case "dissolve": case "delete-feature": case "add-config": case "set-material": case "set-cutlist-prop": return i == 0;
             case "place": return i <= 2;
@@ -543,7 +605,8 @@ static partial class SwCmd
         Console.Error.WriteLine("       | set-material <part> <material> [--db <database, default SOLIDWORKS Materials>] (--config <cfg> | --all-configs) [--save] [--checked-out]");
         Console.Error.WriteLine("       | set-cutlist-prop <part> <property> <new value> [--body <body>] [--item <cut-list folder>] [--where-value <current>] (--config <cfg> | --all-configs) [--save] [--checked-out]");
         Console.Error.WriteLine("       | export-pdf <drawing> <out.pdf> | drawing-info <drawing> [--json]");
-        Console.Error.WriteLine("       | lock --as <role> [--purpose <text>] | unlock --as <role> [--force]");
+        Console.Error.WriteLine("       | lock --as <role> [--purpose <text>] [--minutes <n>] | unlock --as <role> [--force]");
+        Console.Error.WriteLine("       | queue add --as <role> --purpose <text> --minutes <n> [--urgent] | queue list | queue remove --as <role> <id> | step --as <role> <text>");
         Console.Error.WriteLine("  every command: [--as <role>] (default unknown; grant = Grant's Desk job)");
         return 2;
     }
@@ -667,8 +730,10 @@ static partial class SwCmd
     static void PrintLockState()
     {
         var l = ReadLock();
+        var pause = ReadPause();
         Console.WriteLine("Lock: " + (l == null ? "free" : Describe(l) + (Stale(l) ? " [stale: its SwCmd has ended]" : "")) + "; pause: "
-            + (File.Exists(PauseFile) ? "Grant has asked for SOLIDWORKS" : "none"));
+            + (pause.Exists ? PauseText(pause) : "none"));
+        try { PrintQueue(); } catch (IOException ex) { Console.WriteLine("Queue: " + ex.Message); }
     }
 
     static int Status(ISldWorks sw)

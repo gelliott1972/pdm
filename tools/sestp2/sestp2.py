@@ -8,6 +8,8 @@ not changed; this runs SwSestp2.exe, only in the agreed SOLIDWORKS test slot unt
   - positions.txt gets PartNo as its last column (A177/A179, Admin 29 Nov), read with Document Manager from the sandbox
     model after the export: the configuration's PartNo, else its parent configuration's (a derived <As Welded>), else the
     file's, else blank. Readers that take the first five columns are unchanged.
+  - flexcheck.py on positions.txt after the export: subassembly instances whose inside differs from their file's first
+    instance (the STEP can only show the first one's), in flexcheck.txt and the notes.
 
 Square-edge STEP (SESTP) export, sandbox only (Grant, SW window, 22 Nov 2026).
 
@@ -289,6 +291,11 @@ def cmd_run(a):
     pn = add_partnos(os.path.join(rd, 'positions.txt'), model)
     times['PartNos (Document Manager)'] = time.time() - t
     say('PARTNOS', pn)
+    # flexible or differently solved subassemblies: the STEP shows every instance with the first one's inside (29 Nov)
+    _, fx = run([sys.executable, '-I', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flexcheck.py'), os.path.join(rd, 'positions.txt')], quiet=True)
+    open(os.path.join(rd, 'flexcheck.txt'), 'w', encoding='utf-8').write(fx)
+    FLEX[:] = [l.split('	', 1)[1] for l in fx.splitlines() if l.startswith('FLEXCHECK')]
+    say('FLEXCHECK', FLEX[0] if FLEX else '(no result)')
     before, after = positions(os.path.join(rd, 'positions-before.txt')), positions(os.path.join(rd, 'positions.txt'))
     moved = [n for n in before if n not in after or any(abs(x - y) > 0.01 for x, y in zip(before[n][2], after[n][2]))]
     say('POSITIONS', len(before), 'before,', len(after), 'after;', len(moved), 'moved or missing', moved[:10])
@@ -367,6 +374,7 @@ SQUARE_LIMIT, SQUARE_LIMIT_MANY = 1800, 4500
 
 
 PLAIN_SHAPE = set()
+FLEX = []   # flexcheck's summary line for the notes
 USED = {}   # part file name (upper case) -> the configurations of it this screen uses (positions-before.txt)
 
 
@@ -462,6 +470,7 @@ def write_notes(rd, a, vault, plan, before, moved, good, times):
          '  ' + ', '.join(x[0] for x in plan),
         ] + (['  Plain-extrude parts squared with every body counted: ' + ', '.join(sorted(PLAIN_SHAPE))] if PLAIN_SHAPE else []) + ["  " + n for n in a.note] + [
          'Positions: %d active components; %d moved while squaring or exporting.' % (len(before), len(moved)),
+         "Subassemblies whose instances differ inside (the STEP shows each with its first instance's inside; details in flexcheck.txt): " + (FLEX[0] if FLEX else 'not checked'),
          "positions.txt columns: COMP, instance, file, <configuration>, transform, PartNo (last; from Document Manager: the configuration's, else its parent configuration's, else the file's, else blank).",
          '',
          'LED face (APEX-A49):'] + ['  ' + c.strip() for c in corner] + [

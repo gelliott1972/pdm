@@ -537,8 +537,18 @@ static partial class SwCmd
         var mine = new LockInfo { Holder = role, Purpose = purpose ?? "", Since = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), Kind = "round", Until = until };
         if (!TryCreateLock(LockJson(mine))) { Console.Error.WriteLine("IN USE: someone took the lock first. No lock taken."); return 5; }
         string qid = null;
-        try { qid = TakeQueueItem(role); } catch (IOException ex) { Console.Error.WriteLine("Queue: " + ex.Message + " (your item stays queued)"); }
-        if (qid != null) { mine.QueueId = qid; ReplaceLock(LockJson(mine)); }
+        try
+        {
+            var it = TakeQueueItem(role);
+            if (it != null)
+            {   // the lock carries the queue item: its id, and its purpose and minutes when the lock call gave none
+                qid = it.id; mine.QueueId = qid;
+                if (mine.Purpose == "") { mine.Purpose = it.purpose ?? ""; purpose = mine.Purpose; }
+                if (mine.Until == null && it.minutes > 0) { mine.Until = DateTime.UtcNow.AddMinutes(it.minutes).ToString("yyyy-MM-ddTHH:mm:ssZ"); until = mine.Until; }
+                ReplaceLock(LockJson(mine));
+            }
+        }
+        catch (IOException ex) { Console.Error.WriteLine("Queue: " + ex.Message + " (your item stays queued)"); }
         Console.WriteLine("Locked SOLIDWORKS for " + role + ": " + (purpose ?? "") + (until != null ? ", until about " + until : "") + (qid != null ? " (queue item " + qid + ")" : ""));
         return 0;
     }

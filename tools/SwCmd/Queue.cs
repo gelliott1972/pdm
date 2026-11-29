@@ -153,14 +153,14 @@ static partial class SwCmd
     }
 
     // Taking the lock: the caller's first queue item leaves the queue; its id goes into the lock.
-    static string TakeQueueItem(string role)
+    static QItem TakeQueueItem(string role)
     {
-        return WithQueue<string>(q =>
+        return WithQueue<QItem>(q =>
         {
             var it = q.items.FirstOrDefault(x => x.session == role);
-            if (it == null) return Tuple.Create(false, (string)null);
+            if (it == null) return Tuple.Create(false, (QItem)null);
             q.items.Remove(it);
-            return Tuple.Create(true, it.id);
+            return Tuple.Create(true, it);
         });
     }
 

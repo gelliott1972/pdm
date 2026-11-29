@@ -8,20 +8,22 @@ Admin brief, 29 Nov 2026. Dev builds the SwCmd side and App builds the Desk side
 - **Pause**: he ducks in for a quick check. The holder stops at its next safe point, and Grant has SOLIDWORKS. **Resume**: the holder carries on from where it stopped. (This exists today.)
 - **Let through**: a short urgent job goes ahead of a long one. The long one yields at its next safe point and carries on afterwards.
 
-## Files (in `C:\code\pdm\desk\sw\`, as today)
+## Files (in `C:\code\pdm\desk\sw\`, as today). Format agreed with App, 29 Nov
 
-| File | Change |
-| --- | --- |
-| `lock.json` | Adds `until` (UTC, the holder's estimate) and `step` (a short text of where the round is). Both are optional, so old callers still work. |
-| `pause.json` | Adds an optional `for` (`"grant"`, the default, or a role) and `reason`. A pause for a role is how "let through" works. |
-| `queue.json` (new) | `[{id, role, purpose, estMinutes, urgent, requestedAt}]`, in order. Written only through SwCmd (atomic: temp file then rename). The Desk's Let through goes through a Desk API that rewrites it the same way. |
+| File | Written by | Fields |
+| --- | --- | --- |
+| `lock.json` | SwCmd, as now | `{holder, purpose, since, kind, pid}` plus optional `until` (UTC ISO, the holder's estimate), `queueId` (the queue item it's running) and `step` (a short text of where the round is). Old callers still work. |
+| `queue.json` (new) | SwCmd only (atomic: temp file then rename) | `{updatedAt, items: [{id, session, purpose, minutes, urgent, requestedAt}]}`, in the order they'll run. The Desk only reads it. |
+| `pause.json` | the Desk (Grant), or SwCmd for an urgent let-through | `{requestedAt, by}`, plus optional `for` (a session; absent = Grant) and `reason`. |
+| `letthrough.json` (new) | the Desk only | `{id, by, at}`: Grant asks for queue item `id` to go next. SwCmd moves it to the front, marks it urgent and deletes the file. |
 
 ## SwCmd (Dev)
 
-- `queue add --as <role> --purpose <text> --minutes <n> [--urgent]` adds an entry and prints its id and place. An urgent entry goes to the front. `queue list` prints the queue. `queue remove --as <role> <id>` removes one.
-- `lock --as <role> [--purpose] [--minutes <n>]`: when the lock is free, only the head of the queue (or anyone, if the queue is empty) gets it, otherwise 5. Taking the lock removes the caller's queue entry. `--minutes` sets `until`.
-- `step --as <role> <text>` updates `step` in the holder's lock (no SOLIDWORKS needed).
-- **Urgent entry while a round is held:** SwCmd writes `pause.json {for: <urgent role>, reason}`. The holder yields at its next safe point exactly as for Grant today (exit 4, close-all, unlock), and SwCmd puts the yielded round back at the front of the queue, behind the urgent one. When the urgent role unlocks, `pause.json` is cleared and the yielded round gets the lock again.
+- `queue add --as <session> --purpose <text> --minutes <n> [--urgent]` adds an item and prints its id and place. An urgent item goes to the front. `queue list` prints the queue. `queue remove --as <session> <id>` removes one.
+- **Every SwCmd call** (including `status` and `queue list`) first applies a waiting `letthrough.json`.
+- `lock --as <session> [--purpose] [--minutes <n>]`: when the lock is free, only the head of the queue (or anyone, if the queue is empty) gets it, otherwise 5. Taking the lock removes the caller's queue item and sets `queueId`. `--minutes` sets `until`.
+- `step --as <session> <text>` updates `step` in the holder's lock (no SOLIDWORKS needed).
+- **An urgent item at the front while a round is held:** SwCmd writes `pause.json {for: <urgent session>, reason}`. The holder yields at its next safe point exactly as for Grant today (exit 4, close-all, unlock), and SwCmd puts the yielded round back in the queue right behind the urgent one. When the urgent session unlocks, SwCmd clears that `pause.json`, and the yielded round can lock again.
 - With `pause.json {for: X}`, only X (or `grant`) may lock, as `--as grant` works today.
 
 ## Safe points (sessions)
@@ -30,9 +32,11 @@ Unchanged from desk-v2: between files or steps, with nothing unsaved and never h
 
 ## Desk (App)
 
-- The SOLIDWORKS strip shows the holder, purpose, step, since and until ("about 01:30Z"), and below it the queue (role, purpose, about how long, urgent).
-- Pause and Hand back as today. **Let through** on a queue entry marks it urgent and moves it to the front (through a Desk API that rewrites `queue.json` atomically).
-- A lock past its `until` by more than 30 min shows amber, "running over".
+- The SOLIDWORKS strip as now, plus "until HH:MM" and the `step`. Below it, the queue: position, session, purpose, about N min, and an urgent tag.
+- Pause and Resume (Resume = delete `pause.json` and run `SwCmd unlock --as grant`, as Hand back does now).
+- **Let through next** on each item writes `letthrough.json`. The Desk shows "asked to go next" until the file is gone.
+- A lock past its `until` by more than 30 min shows amber, "running over". A `letthrough.json` still there after 10 min shows "not picked up yet". `queue.json` only changes when the queue changes, so an old `updatedAt` on its own isn't a problem.
+- Anything missing is simply not shown.
 
 ## Test before use (Dev and App, no real SOLIDWORKS work)
 

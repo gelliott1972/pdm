@@ -274,3 +274,10 @@ Questions this raises for Grant (not acted on): whether Draw should drop the bot
   - 30 Nov: before any Desk ticket, question or document for Grant, load the `ask-grant` skill and follow it. This
     applies to the review ticket for the 18 drawings.
 - On restart: re-arm the Desk notice watch (Monitor, desk-notices.ps1 -Session draw, 30 min, re-arm at expiry).
+
+## 30 Nov (later): closing when idle (A257/A262)
+
+- Admin: close-when-idle applies to Draw. The drawing work (18 joint 8.2 drawings, apex-admin-79) stays PAUSED until
+  Admin passes on Grant's resume word AND SW's hand-over of SOLIDWORKS; the launcher reopens Draw with a notice then.
+- On reopen: start the Desk notice watch, read what it prints, then follow the 29 Nov HANDOVER plan above.
+- Nothing running, nothing checked out, no lock held, no open Desk tickets.

@@ -47,6 +47,8 @@ You probably have parts of this already from the October move. Check each one, a
 | 3.4 | Python parts for the checks: `py -3.12 -m pip install --user cadquery-ocp numpy openpyxl pymupdf` (several hundred MB). | `py -3.12 -c "import OCP, numpy"` prints nothing (no error) |
 | 3.5 | The SOLIDWORKS helper programs (they're built on each PC, not stored in git). In PowerShell: `powershell -File C:\code\pdm\tools\build.ps1`. SW will give you one more line for its own helpers when it starts (step 4.3). | No errors at the end |
 | 3.6 | Work folders: make `C:\PDM-work`. The export output folder is in Part 5. | Folder exists |
+| 3.7 | The two helper skills (one checks the PC's load, one makes sure questions to you are in plain words). In File Explorer, copy the folders `pc-load` and `ask-grant` from `Dropbox\Unilumin Shared\APEX-Claude-Transfer\laptop setup\skills\` into `C:\Users\<your laptop user name>\.claude\skills\` (make the `skills` folder if it isn't there). | Both folders are there, each with a `SKILL.md` inside |
+| 3.8 | The load-check script: it comes with the APEX code from step 3.2. If `C:\code\apex\tools\pc-load.ps1` isn't there, copy it from the same Dropbox folder. | The file exists |
 
 ---
 
@@ -82,10 +84,12 @@ Only one sw may run at a time. **Close sw on this PC first**: tell me or apex-ad
 
 | # | Step | Check |
 |---|---|---|
-| 6.1 | sw on the laptop makes one plain export of A-06 from the current vault, with nothing else running. | It finishes with RESULT OK |
+| 6.0 | Before the export, sw on the laptop runs the load check (the pc-load skill) and tells you, in plain words, how busy the laptop is: memory and processor. | You get a short "before" reading |
+| 6.1 | sw makes one plain export of A-06 from the current vault, with nothing else running. It re-runs the load check about every 10 minutes during the export, and once after. The laptop has less memory than this PC, so sw watches memory against the skill's yardsticks: above 75% is busy, above **85%** sw tells you **before carrying on**. | It finishes with RESULT OK, and you get the readings with times |
 | 6.2 | It's compared with the A-06 export made on this PC on 29 Nov (the 21:18 run). | The check kit shows no geometry differences, and the LED report file is the same |
 | 6.3 | The time is compared: this PC took about 32 minutes. | We know whether the laptop is quick enough |
 | 6.4 | This PC's memory and speed while it runs (it should barely notice). | You can work normally here |
+| 6.5 | sw sends one plain summary: export time, result, and the laptop's highest memory and processor use during the run. | You can decide whether the laptop is up to it |
 
 If the laptop is too slow or the test fails: move the licence back (step 1.2 on the laptop, 1.3 on this PC), and sw goes back to this PC.
 

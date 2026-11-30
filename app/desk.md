@@ -334,3 +334,21 @@ Files in `desk\sw\` (format from Dev's SwCmd: `lock.json` `{holder, purpose, sin
 ### The SOLIDWORKS gate on the Desk (29 Nov, format agreed with Admin; brief `docsriefs\sw-gate.md`)
 
 The strip shows the holder, what for, its `step`, since when and "until HH:MM" (from `lock.json`'s optional `until`); more than 30 min past `until` shows amber "running over". Under it, the queue from SwCmd's `queue.json` (read only): position, session, purpose, "about N min", an "urgent" tag. **Pause** (writes `pause.json` as before) and **Resume** (the former Hand back: deletes it and runs `SwCmd unlock --as grant`). **Let through next** on a waiting job (`POST /api/sw/letthrough {id}`, this PC only; refused if the id isn't queued or another request is still waiting) writes `letthrough.json {id, by, at}`; the item shows "asked to go next" until SwCmd deletes the file, and amber "not picked up yet" after 10 min. A `pause.json` with `for` (SwCmd's urgent let-through) shows "Pausing for <session> (urgent)" with its reason, then "<session> has it (urgent, let through)"; Grant's Pause and Resume, and Let through next, aren't offered then; nor is Let through next on a first item that's already urgent. A lock's `lastRecycle {at, fromGB, oldPid, newPid}` (SwCmd recycle) shows "SOLIDWORKS restarted HH:MM (was N GB)", the pids in its tooltip. End-to-end test with Dev's SwCmd-next on scratch (29 Nov): let through, urgent yield and return, Grant's Pause (the yielded round goes back first) and Resume all matched. `/api/state` `sw` adds `queue` and `letthrough`.
+
+## Session launcher (APEX-A257, 30 Nov)
+
+Claude sessions run only when they have work. Always open: admin, apex-admin (and sw while it holds SOLIDWORKS).
+
+| Piece | What it does |
+| --- | --- |
+| `desk-sessions.ps1` | The hard-coded table: name, folder, exact start flags (copied from start-pdm.cmd / start-apex.cmd). Anything else is refused. oversight has a guard: not opened while any claude.exe without `-n` runs. |
+| `desk-launcher.ps1` | Every 5 s: a file in `desk\notices\<name>\` and the session isn't running -> opens it as a tab in the wt window "sessions", with its exact command plus one fixed first prompt (never message text). 30 s settle, 60 s between opens, never a second copy, 3 opens per session per hour, none under 10 GB free commit. Checks 90 s later that it really started. Clears inherited CLAUDE_* variables (a session opened with them runs as a child with no transcript, so it can't be continued). Logs to `desk\launcher.log`; state in `desk\launcher\state.json`. One instance (mutex). `-Only <names>` narrows the table (tests, the draw trial). |
+| `desk-send.ps1 -From x -To y -Text "..."` | Leaves a message for a closed session in its notice queue (`kind: message`). Refuses unknown or always-on targets. |
+| `session-close.ps1 -Session x -Note "..."` | Run by the session itself when idle. Refuses: always-on, unknown, notices waiting, SOLIDWORKS lock holder or queued, not exactly one claude.exe with `-n x`. Sets Desk status "closed", logs, ends its helpers and its claude.exe. |
+| `desk-notices.ps1` | Now prints messages in full (to 4000 chars), and stops when the claude.exe that started it is gone (an orphaned watch would eat the notices and the launcher would never reopen the session). |
+
+Sender rule: SendMessage; if the target isn't in ListAgents, or the send fails, `desk-send.ps1` instead; never both.
+Close rule (each managed session): at a notice-watch expiry with nothing open (no running task, no asked job half done, no reply expected within the hour, not holding or queued for SOLIDWORKS), save notes, then run session-close.ps1 instead of re-arming.
+
+Tests (30 Nov, scratch session launch-test, all passed): opened from a message in 34 s; messages while open -> no second tab; close and reopen continue the same conversation; five quick messages -> one tab; refusals for unknown target, always-on, lock holder, queued, 0 processes; memory guard holds and says so on the Desk. Found and fixed: inherited CLAUDE_* variables (no transcript), orphaned notice watch eating notices, single-object `.Count`.
+Not yet: the draw trial (launcher running with `-Only draw` since 30 Nov 03:32Z, not at logon yet), Startup shortcut, the Desk showing launcher state beyond the status line.

@@ -172,3 +172,8 @@ Other things the laptop session should know:
 - Trusted access for Account Management is not enabled in the organisation; not changed.
 - 0806 A import: an earlier pointer to stale "component" paths in 4 SKUs was probably wrong; that field is old in nearly every assembly. Grant's SOLIDWORKS Find References on the re-import shows every path on `P:\`.
 - Desktop `P:` = `E:\PDM-test\P` (registry, made permanent 23 Oct). The vault was loaded from it.
+
+## 30 Nov evening: session launcher (A257/A262)
+
+- Done: the launcher covers every session except admin and apex-admin, and starts at logon (Startup shortcut). Kevin's portal is checked every 15 min. desk-send tells the truth about whether a launch will happen. The Desk list shows Running and Sleeping. Commits 3af24c5 and 0f7c08f were pushed by Admin. Details are in app/desk.md, "Session launcher".
+- Next: nothing open. Watch launcher.log for problems as the other sessions start closing themselves. The background-run hybrid stays out unless it's decided on the Desk.

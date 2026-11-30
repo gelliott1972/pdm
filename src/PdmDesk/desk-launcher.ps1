@@ -73,7 +73,15 @@ function Set-Status([string]$name, [string]$state, [string]$doing) {
 function Open-Session([string]$name) {
     $s = $DeskSessions[$name]
     if (-not (Test-Path -LiteralPath $s.folder)) { Say-Once "nofolder-$name" "not opening ${name}: folder $($s.folder) is missing"; return $false }
-    # The exact command, in a small .cmd so no quoting passes through wt; "exit /b 0" lets the tab close when it ends.
+    # Since 30 Nov (A262/A263) through apex-admin's start-sessions.ps1 (behind start-apex.cmd): just this session, no Desk
+    # page, minimised, CLAUDE*/AI_AGENT* cleared, its flags plus --remote-control <name>, and this fixed first prompt.
+    $ss = 'C:\code\apex\tools\start-sessions.ps1'
+    if (Test-Path -LiteralPath $ss) {
+        $argLine = "-NoProfile -ExecutionPolicy Bypass -File `"$ss`" -OnlyNamed -NoDesk -Prompt `"$Prompt`" $name"
+        Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -WindowStyle Hidden | Out-Null
+        return $true
+    }
+    # Fallback if that script is missing: the launcher's own command, in a small .cmd so no quoting passes through wt.
     $cmd = Join-Path $runDir "$name.cmd"
     $lines = @('@echo off', "rem Written by desk-launcher.ps1 for $name (APEX-A257).") + @($ClearVars | ForEach-Object { "set `"$_=`"" }) +
              @("$DeskCC $($s.args) `"$Prompt`"", 'exit /b 0')

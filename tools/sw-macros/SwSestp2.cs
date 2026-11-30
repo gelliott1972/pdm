@@ -4,6 +4,10 @@
 //     reach along the screen, stopping once the next box can't beat the best cut so far (exact, no window). The bodies
 //     cut and the one that won are listed. export --full-check also cuts every body the old way and says whether the
 //     four figures are identical. export --plain skips END STEEL.
+//   - 30 Nov (Admin, from the export-speed review): export --plain also skips the per-body steel sweep (every body's box,
+//     tens of thousands of calls on fastener-heavy screens), so the AXES line's "steel at smaller/larger ..." phrase is
+//     left as "steel side: from the STEP" and sestp2.py fills it and END STEEL from stepkit. The tile/LED lines are kept.
+//     TIME lines: each stage's elapsed seconds in the log.
 //   - square <part> --configs-file <txt>: square only the configurations listed (one per line: the ones the screen
 //     uses, A174), all in one call; the others are neither checked nor saved squared.
 // SwSestp: square-edge STEP (SESTP) sandbox tools (Grant, SW window, 22 Nov 2026). Works only on files under
@@ -42,6 +46,9 @@ static class SwSestp2
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     static ISldWorks sw;
     static string Mm(double v) { return (v * 1000).ToString("0.###", Inv); }
+    // per-stage elapsed time (30 Nov): "TIME\t<stage>\t<s> s", from the previous TIME line (or the start)
+    static DateTime stageT0 = DateTime.Now;
+    static void Stage(string what) { var now = DateTime.Now; Console.WriteLine("TIME\t" + what + "\t" + (now - stageT0).TotalSeconds.ToString("0.0", Inv) + " s"); stageT0 = now; }
 
     static ModelDoc2 Open(string file, string config, bool write)
     {
@@ -593,8 +600,9 @@ static class SwSestp2
                 int jr = Enumerable.Range(0, 3).First(j => Math.Abs(right[j]) > 0.999), jn = Enumerable.Range(0, 3).First(j => Math.Abs(n[j]) > 0.999);
                 string[] ax = { "x", "y", "z" };
                 // steel: every body of the components with no tile in them, under top-level components with no tile in them
+                Stage("tiles and LED faces (" + tiles.Count + " tiles)");
                 var steel = new List<Component2>();
-                foreach (var r in steelRoots) Leaves(r, steel);
+                if (!plainRun) foreach (var r in steelRoots) Leaves(r, steel);   // --plain: no sweep (sestp2.py fills the steel side and END STEEL from the STEP)
                 double plane = n[jn] > 0 ? ghi[front][jn] : glo[front][jn];
                 double slo = double.MaxValue, shi = double.MinValue;   // steel along the face normal axis
                 var boxes = new List<Tuple<Component2, Body2, double[], double[]>>();
@@ -614,7 +622,8 @@ static class SwSestp2
                         boxes.Add(Tuple.Create(k, b, bl, bh));
                     }
                 }
-                string side = boxes.Count == 0 ? "no steel found" : (slo + shi) / 2 > plane ? "steel at larger " + ax[jn] + " than the LED face" : "steel at smaller " + ax[jn] + " than the LED face";
+                if (!plainRun) Stage("steel sweep (" + boxes.Count + " bodies)");
+                string side = plainRun ? "steel side: from the STEP" : boxes.Count == 0 ? "no steel found" : (slo + shi) / 2 > plane ? "steel at larger " + ax[jn] + " than the LED face" : "steel at smaller " + ax[jn] + " than the LED face";
                 Func<double[], string> vec = v => "(" + string.Join(" ", v.Select(q => (Math.Abs(q) < 1e-9 ? 0 : q).ToString("0.###", Inv))) + ")";
                 lines.Add("AXES\tfront face, unit vectors in the top assembly's axes: left " + vec(new[] { -right[0], -right[1], -right[2] }) + "\tup " + vec(up) + "\toutward " + vec(n)
                     + "\tseen from the front" + (wrap ? " (facing " + FacingName(front) + ")" : "") + ": " + ax[jr] + " increasing to the " + (right[jr] > 0 ? "right" : "left") + ", y up, " + side
@@ -721,24 +730,30 @@ static class SwSestp2
                       + "\tany steel: left " + Mm(ledLo - uLo) + "\tright " + Mm(uHi - ledHi)
                       + "\tmembers (tube or angle): " + (mcut == 0 ? "none in the slice" : "left " + Mm(ledLo - mLo) + "\tright " + Mm(mHi - ledHi))
                       + (wrap ? "\t(front face " + FacingName(front) + ")" : ""));
+                Stage("END STEEL");
                 }
             }
         }
         else lines.Add("LED CORNER\tnot worked out: no tiles");
         File.WriteAllLines(outTxt, lines);
+        Stage("LED report");
         foreach (var l in lines) Console.WriteLine(l);
     }
 
     static int ExportCmd(ModelDoc2 doc, string outDir, string name)
     {
         var asm = (AssemblyDoc)doc;
+        Stage("open");
         asm.ResolveAllLightWeightComponents(false);
         doc.ForceRebuild3(false);
+        Stage("resolve and rebuild");
         Directory.CreateDirectory(outDir);
         string str = Path.Combine(outDir, name + "_STR.STEP"), led = Path.Combine(outDir, name + "_LED.STEP");
         foreach (var f in new[] { str, led }) if (File.Exists(f)) throw new Exception(f + " exists; nothing overwritten");
         Console.WriteLine("WHATSWRONG\t" + Errors(doc, true) + " errors");
+        Stage("what's wrong");
         var before = Positions(asm, Path.Combine(outDir, "positions.txt"));
+        Stage("positions");
         var all = Active(asm);
         var tiles = all.Where(IsTile).ToList();
         if (tiles.Count == 0) throw new Exception("no DL_APEX tiles in this assembly");
@@ -753,6 +768,7 @@ static class SwSestp2
             Console.WriteLine("HIDDEN FOR STR\t" + SetHidden(tiles, true) + " of " + tiles.Count + " tiles");
             if (!Step(doc, str)) rc = 1;
             SetHidden(tiles, false);
+            Stage("STR STEP");
 
             // LED: hide everything that has no tile in it
             var hide = new List<Component2>();
@@ -760,6 +776,7 @@ static class SwSestp2
             Console.WriteLine("HIDDEN FOR LED\t" + SetHidden(hide, true) + " of " + hide.Count + " components (each with everything below it)");
             if (!Step(doc, led)) rc = 1;
             SetHidden(hide, false);
+            Stage("LED STEP");
         }
         finally
         {
@@ -771,6 +788,7 @@ static class SwSestp2
         var after = Positions(asm, null);
         int moved = before.Count(kv => !after.ContainsKey(kv.Key) || after[kv.Key] != kv.Value);
         Console.WriteLine("MOVED WHILE EXPORTING\t" + moved);
+        Stage("positions after");
         if (moved > 0) rc = 1;
 
         // what went into each file
@@ -780,6 +798,7 @@ static class SwSestp2
             Console.WriteLine("STR PRODUCTS\t" + ps.Count + "\tDL_APEX among them: " + ps.Keys.Count(k => k.StartsWith("DL_APEX", StringComparison.OrdinalIgnoreCase)));
             Console.WriteLine("LED PRODUCTS\t" + pl.Count + "\t" + string.Join(", ", pl.Keys.OrderBy(k => k)));
             if (ps.Keys.Any(k => k.StartsWith("DL_APEX", StringComparison.OrdinalIgnoreCase))) { Console.WriteLine("PROBLEM\tthe STR file still has DL_APEX tiles: hidden components were exported"); rc = 1; }
+            Stage("STEP products");
         }
         // steel for the axis and end-steel lines: top-level components with no tile in them
         var steelRoots = ((object[])((Component2)((Configuration)doc.GetActiveConfiguration()).GetRootComponent3(true)).GetChildren() ?? new object[0]).Cast<Component2>()
@@ -809,6 +828,7 @@ static class SwSestp2
         sw = (ISldWorks)Activator.CreateInstance(Type.GetTypeFromProgID("SldWorks.Application.34"));
         if (!sw.RevisionNumber().StartsWith("34.")) { Console.Error.WriteLine("Not SOLIDWORKS 2026"); return 2; }
         var t0 = DateTime.Now;
+        stageT0 = t0;
         ModelDoc2 doc = null;
         int rc = 0;
         try

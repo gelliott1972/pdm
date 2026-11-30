@@ -4,6 +4,9 @@ not changed; this runs SwSestp2.exe, only in the agreed SOLIDWORKS test slot unt
     squaring), in one call (SwSestp2 square --configs-file). The cache key adds that configuration set, so a kept copy is
     used only for the same set.
   - --plain also skips END STEEL (SwSestp2 export --plain). --full-check: END STEEL also cut the old way, to compare.
+  - 30 Nov (Admin, export-speed review): --plain also skips the exporter's per-body steel sweep; plain_steel.py then
+    fills the AXES line's steel side and END STEEL in _LED.txt from the STEP with stepkit (stepkit's Python, BLAS
+    threads 2), in the exporter's wording. The exporter's TIME lines (each stage's seconds) go to log.txt and the console.
   - the squaring time limit counts only the configurations squared.
   - positions.txt gets PartNo as its last column (A177/A179, Admin 29 Nov), read with Document Manager from the sandbox
     model after the export: the configuration's PartNo, else its parent configuration's (a derived <As Welded>), else the
@@ -46,6 +49,7 @@ CACHE = os.path.join(SESTP, 'cache')
 RUNS = os.path.join(SESTP, 'runs')
 MAC = os.path.join(PDM, r'tools\sw-macros\bin')
 SWCMD = os.path.join(PDM, r'tools\SwCmd\bin\SwCmd.exe')
+STEPKIT_PY = r'C:\Users\grant\AppData\Local\Programs\Python\Python312\python.exe'   # has OCP (in its user site-packages)
 LOG = None
 
 
@@ -66,7 +70,7 @@ def run(cmd, timeout=1800, quiet=False):
             f.write('$ ' + ' '.join(cmd) + '\n' + out + '(exit %d, %d s)\n' % (p.returncode, time.time() - t0))
     if not quiet:
         for l in out.splitlines():
-            if re.match(r'(PROBLEM|FAILED|REFUSED|DIFFERENT|SAVED|NOT SAVED|DONE|COUNT|MOVED|STR |LED |ENVELOPE|TILE|HIDDEN|WHATSWRONG|Written|Pack and Go|REPOINTED)', l.strip()):
+            if re.match(r'(PROBLEM|FAILED|REFUSED|DIFFERENT|SAVED|NOT SAVED|DONE|COUNT|MOVED|STR |LED |ENVELOPE|TILE|HIDDEN|WHATSWRONG|Written|Pack and Go|REPOINTED|TIME\t)', l.strip()):
                 say('   ', l.strip())
     return p.returncode, out
 
@@ -286,6 +290,26 @@ def cmd_run(a):
     rc, _ = run([os.path.join(MAC, 'SwSestp2.exe'), 'export', top, a.config, rd, a.ls] + (['--plain'] if a.plain else []) + (['--full-check'] if a.full_check else []), timeout=3600)
     times['Export (open, 2 STEPs, checks)'] = time.time() - t
     export_ok = rc == 0
+
+    if a.plain:
+        # the steel side and END STEEL from the STEP (the plain export skips the steel sweep); not part of the Result
+        t = time.time()
+        env = dict(os.environ, OPENBLAS_NUM_THREADS='2', OMP_NUM_THREADS='2', MKL_NUM_THREADS='2')
+        try:
+            p = subprocess.run([STEPKIT_PY, '-P', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plain_steel.py'), rd, a.ls],
+                               capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600, env=env)
+            out = (p.stdout or '') + (p.stderr or '')
+            if LOG:
+                with open(LOG, 'a', encoding='utf-8') as f:
+                    f.write('$ plain_steel.py\n' + out + '(exit %d, %d s)\n' % (p.returncode, time.time() - t))
+            for l in out.splitlines():
+                if l.startswith('PLAIN STEEL'):
+                    say('   ', l.strip())
+            if p.returncode != 0:
+                say('PLAIN STEEL not filled (exit %d): _LED.txt keeps "not measured"; see log.txt' % p.returncode)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            say('PLAIN STEEL not filled:', e)
+        times['Steel side and END STEEL (stepkit)'] = time.time() - t
 
     t = time.time()
     pn = add_partnos(os.path.join(rd, 'positions.txt'), model)

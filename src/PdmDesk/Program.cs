@@ -228,7 +228,8 @@ app.MapGet("/api/state", () =>
     problems = problems.Select(NoPaths).ToList();
     // Answers a session hasn't picked up for 10 minutes or more: its notice watch isn't running (26 Nov).
     var noticeLag = notices.Lag();
-    return Results.Ok(new { tickets, status, activity, sw, notes, problems, warnings, desk, noticeLag, now = Store.Now(), version = pageVersion });
+    var sessions = SessionsLive();
+    return Results.Ok(new { tickets, status, activity, sw, notes, problems, warnings, desk, noticeLag, sessions, now = Store.Now(), version = pageVersion });
 });
 
 // The board (stage 2, item 5): where each screen type is up to, read from the register in settings; polled by the
@@ -892,6 +893,38 @@ async Task<string?> HandBack()
     try { File.Delete(pauseFile); } catch (IOException) { }
     var r = await sw.Unlock();
     return r.Code == 0 ? null : $"Couldn't release SOLIDWORKS: {Last(r.Output)}";
+}
+
+// The session launcher's view (APEX-A257/A262), for the Desk's session list (Grant, 30 Nov: running sessions at the
+// top, sleeping ones greyed at the bottom). From desk\launcher\state.json, rewritten at least every minute while the
+// launcher runs: open (a claude.exe with -n <name>), covered (opened automatically when work arrives). Plus, for every
+// session, how many notices or messages wait in desk\notices\<name>\. No paths.
+object SessionsLive()
+{
+    var live = false; JsonObject? sess = null;
+    try
+    {
+        var st = JsonNode.Parse(File.ReadAllText(Path.Combine(store.Root, "launcher", "state.json"))) as JsonObject;
+        if (st != null && DateTime.TryParse((string?)st["updatedAt"], null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+            && (DateTime.UtcNow - at).TotalSeconds < 180 && (int?)st["pid"] is int lp && Running(lp))
+        { live = true; sess = st["sessions"] as JsonObject; }
+    }
+    catch { }
+    var waiting = new Dictionary<string, int>();
+    try
+    {
+        foreach (var d in Directory.GetDirectories(Path.Combine(store.Root, "notices")))
+        {
+            var n = Directory.GetFiles(d, "*.json").Length;
+            if (n > 0) waiting[Path.GetFileName(d).ToLowerInvariant()] = n;
+        }
+    }
+    catch { }
+    var list = new Dictionary<string, object>();
+    if (sess != null)
+        foreach (var (k, v) in sess)
+            list[k.ToLowerInvariant()] = new { open = (bool?)v?["open"] ?? false, covered = (bool?)v?["covered"] ?? false, alwaysOn = (bool?)v?["alwaysOn"] ?? false };
+    return new { launcher = live, list, waiting };
 }
 
 static bool Running(int pid)

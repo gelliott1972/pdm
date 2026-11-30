@@ -328,6 +328,8 @@ header, .swwrap, .banner, .boardwrap { max-width: 1600px; }
 #sessions > div { padding: 6px 10px; }
 .srow2 { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .srow2 .sname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.srow2.sleep { opacity: .55; } .srow2.sleep .sname { font-weight: 400; }
+.zwait { font-size: 11px; color: var(--amber); white-space: nowrap; }
 .sname.c-working { color: var(--green, #1f8a4c); } .sname.c-waiting { color: var(--amber); } .sname.c-blocked, .sname.c-needs { color: var(--red); } .sname.c-idle, .sname.c-none { color: var(--muted); font-weight: 500; }
 .tk { font: 600 12px/1 "Segoe UI", system-ui, sans-serif; color: var(--accent); background: var(--accent-soft); border: 0; border-radius: 10px; padding: 3px 7px; cursor: pointer; }
 .tk.on { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -609,6 +611,19 @@ function render() {
   const others = [...Object.keys(by), ...Object.keys(acts)].filter((k, i, a) => a.indexOf(k) === i && !listed.has(k));
   if (others.length && heads) rows.push({ head: 'Other' });
   rows.push(...others);
+  // Running and sleeping (Grant, 30 Nov; the session launcher, APEX-A257/A262): while the launcher is running, the
+  // sessions that are open go at the top in their colours and the closed ones at the bottom, greyed, each in settings
+  // order. A session the launcher doesn't know (on another PC, say) stays with the running ones.
+  const live = state.sessions?.launcher ? state.sessions.list || {} : null;
+  if (live) {
+    const names = rows.filter(r => typeof r !== 'object');
+    const asleep = k => live[k] && !live[k].open;
+    rows.length = 0;
+    rows.push({ head: 'Running' }, ...names.filter(k => !asleep(k)));
+    const zz = names.filter(asleep);
+    if (zz.length) rows.push({ head: 'Sleeping' }, ...zz);
+  }
+  sleeping = live ? Object.fromEntries(Object.entries(live).filter(([, v]) => !v.open).map(([k, v]) => [k, v])) : {};
   drawSessions(rows, by, acts);
 
   $('notes').innerHTML = (state.notes || []).slice(0, 3).map(n => `<div>${esc(n.text)}<br><small>${when(n.createdAt)}${n.readAt ? ' · read by Admin' : ''}</small></div>`).join('');
@@ -1443,6 +1458,7 @@ function activityLine(k, a) {
 }
 
 const sessionHtml = {}, sessionOpen = new Set();
+let sleeping = {}; // closed sessions (the launcher's view): greyed, with what waits for them
 function drawSessions(rows, by, acts) {
   const box = $('sessions');
   rows.forEach((row, i) => {
@@ -1491,12 +1507,16 @@ function sessionCard(k, s, a, owned) {
   const openRow = sessionOpen.has(k);
   // One line (Grant, 28 Nov): the name in its state's colour, its open tickets (click: only those on the left), a short age.
   // What it's doing is the tooltip, and the click-open details.
-  const tip = [pill, live || s?.doing || '', s?.waitingOn ? 'Waiting on: ' + s.waitingOn : '', heardText].filter(Boolean).join(' · ');
-  const ccls = { working: 'working', waiting: 'waiting', blocked: 'blocked', needs: 'needs', idle: 'idle', none: 'none' }[cls] || 'idle';
-  let h = `<div class="srow2${openRow ? ' open' : ''}" title="${esc(tip)}">
+  const zz = sleeping[k], wait = state.sessions?.waiting?.[k] || 0;
+  const sleepTip = zz ? 'Sleeping (closed). ' + (zz.covered ? 'Opens by itself when an answer or message arrives for it.' : 'Not opened automatically: open it by hand when needed.')
+    + (wait ? ` ${wait} waiting for it.` : '') : '';
+  const tip = [sleepTip, pill, live || s?.doing || '', s?.waitingOn ? 'Waiting on: ' + s.waitingOn : '', heardText].filter(Boolean).join(' · ');
+  const ccls = zz ? 'none' : { working: 'working', waiting: 'waiting', blocked: 'blocked', needs: 'needs', idle: 'idle', none: 'none' }[cls] || 'idle';
+  let h = `<div class="srow2${openRow ? ' open' : ''}${zz ? ' sleep' : ''}" title="${esc(tip)}">
     <span class="sname c-${ccls}">${cls === 'working' && a ? '<span class="pulse" aria-hidden="true"></span>' : ''}${esc(name(s?.name || k))}</span>
     ${owned ? `<button type="button" class="tk${ownerFilter === k ? ' on' : ''}" data-owner="${esc(k)}" title="${owned} open ticket${owned === 1 ? '' : 's'} from ${esc(name(k))}: show only these">`
       + `<svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true" style="vertical-align:-1px"><path d="M1 1h10v2.5a1.5 1.5 0 0 0 0 3V9H1V6.5a1.5 1.5 0 0 0 0-3z" fill="none" stroke="currentColor" stroke-width="1.3"/></svg> ${owned}</button>` : ''}
+    ${zz && wait ? `<span class="zwait" title="${wait} waiting for it">${wait} waiting${zz.covered ? '' : ', open by hand'}</span>` : ''}
     <span class="sage">${heard ? shortAgo(heard) : conf.remote ? 'msg' : '–'}</span></div>`;
   if (a?.activity === 'needs-you') h += `<div class="act needs"><b>Needs you in the ${esc(name(k))} window</b>${a.detail ? `<span>${esc(a.detail)}</span>` : ''}</div>`;
   if (openRow) {

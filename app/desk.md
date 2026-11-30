@@ -352,3 +352,13 @@ Close rule (each managed session): at a notice-watch expiry with nothing open (n
 
 Tests (30 Nov, scratch session launch-test, all passed): opened from a message in 34 s; messages while open -> no second tab; close and reopen continue the same conversation; five quick messages -> one tab; refusals for unknown target, always-on, lock holder, queued, 0 processes; memory guard holds and says so on the Desk. Found and fixed: inherited CLAUDE_* variables (no transcript), orphaned notice watch eating notices, single-object `.Count`.
 Not yet: the draw trial (launcher running with `-Only draw` since 30 Nov 03:32Z, not at logon yet), Startup shortcut, the Desk showing launcher state beyond the status line.
+
+### Widened (APEX-A262, 30 Nov evening)
+
+- The launcher now covers every session in its table (all but admin and apex-admin). The Startup shortcut runs it with no `-Only`. At start it reads `C:\code\apex\tools\start-sessions.ps1` as text and logs whether the two lists match (names, folders, flags); its own table stays the one used.
+- It keeps its own open command rather than `start-apex.cmd <name>`, for three reasons. start-apex has no first prompt, so a reopened session would sit idle. It starts PdmDesk.exe each time, which opens the Desk page in the browser. And it adds the always-on pair. Windows open as a new minimised wt window (`-w new`, `-WindowStyle Minimized`), never taking focus.
+- `state.json` also lists the always-on sessions (`alwaysOn`) and `covered` for each, with a heartbeat at least every minute.
+- `desk-send.ps1` promises a launch only when the launcher is alive (pid and heartbeat) and covers the target. Otherwise it says "It isn't opened automatically (...): open it by hand".
+- `portal-watch.ps1` (Kevin's portal): every 15 min from the launcher. A read-only `aws s3api list-objects-v2` of the portal bucket's `inbox/` (profile pdm-admin) is compared with kevin-portal's `inbox\pulled.json` ETags (read only). For anything new and not yet reported, it leaves one notice in `notices\kevin-portal\`. `whoami.json` is ignored, since the page rewrites it on every visit. When the login has run out, it says so in the log once an hour.
+- Desk session list: while the launcher runs, there's "Running" at the top in colour and "Sleeping" (closed) greyed at the bottom, with "N waiting" (and "open by hand" if not covered). `/api/state` adds `sessions: {launcher, list{open,covered,alwaysOn}, waiting}`.
+- Tested: the scratch Desk shows the order; draw was reopened by a left message (opened 33 s after, running at 90 s, replied).

@@ -32,7 +32,8 @@ $DeskSessions = [ordered]@{
 # claude.exe processes with no -n name at all (started by hand).
 function Get-UnnamedClaude($From) {
     if ($null -eq $From) { $From = Get-CimInstance Win32_Process -Filter "Name = 'claude.exe'" }
-    return ,@($From | Where-Object { $_.CommandLine -notmatch '(^|\s)-n\s' })
+    # Only the command-line Claude Code (claude --continue ...), not the Claude desktop app, whose processes are also claude.exe.
+    return ,@($From | Where-Object { $_.CommandLine -notmatch '(^|\s)-n\s' -and $_.CommandLine -notmatch 'AnthropicClaude|--type=' -and $_.CommandLine -match '--continue|--dangerously|--resume' })
 }
 
 # The data folder: dataFolder in settings.json beside these scripts, else C:\code\pdm\desk.

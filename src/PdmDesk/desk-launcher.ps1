@@ -29,7 +29,32 @@ if ($env:DESK_LAUNCH_MIN_GB) { $MinGb = [double]$env:DESK_LAUNCH_MIN_GB }  # tes
 $runDir = Join-Path $data 'launcher\run'
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 $firstSeen = @{}; $verify = @{}; $lastLaunch = @{}; $launches = @{}; $said = @{}; $lastAny = [DateTime]::MinValue; $lastState = ''
-Write-LauncherLog $data "launcher started (pid $PID)"
+Write-LauncherLog $data "launcher started (pid $PID$(if ($Only) { ', only ' + ($Only -join ' ') } else { ', all sessions' }))"
+$lastWrite = [DateTime]::MinValue
+$lastPortal = [DateTime]::MinValue
+
+# The same list as C:\code\apex\tools\start-sessions.ps1 (start-apex.cmd)? Read it as text (never run it) and log any
+# difference, so the two lists don't drift apart. This table stays the one the launcher uses.
+try {
+    $ss = Get-Content -Raw -Encoding UTF8 'C:\code\apex\tools\start-sessions.ps1'
+    $theirs = @{}
+    foreach ($m in [regex]::Matches($ss, "@\('([\w-]+)',\s*'[^']*',\s*""\`$code\\([^""]*)"",\s*'([^']*)',\s*\`$(true|false)\)")) {
+        $theirs[$m.Groups[1].Value] = @{ folder = 'C:\code\' + $m.Groups[2].Value; flags = $m.Groups[3].Value; always = $m.Groups[4].Value -eq 'true' }
+    }
+    $diff = @()
+    foreach ($n in $theirs.Keys) {
+        $t = $theirs[$n]
+        if ($t.always) { if ($DeskAlwaysOn -notcontains $n) { $diff += "$n is always-on there, not here" }; continue }
+        if (-not $DeskSessions.Contains($n)) { $diff += "$n is missing here"; continue }
+        $mine = $DeskSessions[$n]
+        if ($mine.folder -ne $t.folder) { $diff += "$n folder differs" }
+        $myFlags = (($mine.args -replace ('(^|\s)-n\s+' + [regex]::Escape($n) + '(\s|$)'), ' ').Trim() -replace '\s+', ' ')
+        if ($myFlags -ne ($t.flags.Trim() -replace '\s+', ' ')) { $diff += "$n flags differ ('$myFlags' here, '$($t.flags)' there)" }
+    }
+    foreach ($n in $DeskSessions.Keys) { if (-not $theirs.ContainsKey($n)) { $diff += "$n is not in start-sessions.ps1" } }
+    if (-not $theirs.Count) { $diff += 'could not read its list' }
+    if ($diff) { Write-LauncherLog $data ('table differs from start-sessions.ps1: ' + ($diff -join '; ')) } else { Write-LauncherLog $data "table matches start-sessions.ps1 ($($theirs.Count) sessions)" }
+} catch { Write-LauncherLog $data "could not compare with start-sessions.ps1: $($_.Exception.Message)" }
 
 function Say-Once([string]$key, [string]$line, [int]$minutes = 30) {
     # Log a hold once, then again only every $minutes, so a long hold doesn't fill the log.
@@ -53,8 +78,9 @@ function Open-Session([string]$name) {
     $lines = @('@echo off', "rem Written by desk-launcher.ps1 for $name (APEX-A257).") + @($ClearVars | ForEach-Object { "set `"$_=`"" }) +
              @("$DeskCC $($s.args) `"$Prompt`"", 'exit /b 0')
     [System.IO.File]::WriteAllLines($cmd, $lines, (New-Object System.Text.UTF8Encoding $false))
-    $wtArgs = "-w sessions new-tab --title `"$($s.title)`" --suppressApplicationTitle -d `"$($s.folder)`" cmd /c `"$cmd`""
-    Start-Process -FilePath 'wt.exe' -ArgumentList $wtArgs | Out-Null
+    # A new window each time, minimised, so it never takes focus from what Grant is doing (Grant, 30 Nov).
+    $wtArgs = "-w new new-tab --title `"$($s.title)`" --suppressApplicationTitle -d `"$($s.folder)`" cmd /c `"$cmd`""
+    Start-Process -FilePath 'wt.exe' -ArgumentList $wtArgs -WindowStyle Minimized | Out-Null
     return $true
 }
 
@@ -63,8 +89,12 @@ while ($true) {
     $state = [ordered]@{}
     $unnamed = $null
     $claudes = @(Get-CimInstance Win32_Process -Filter "Name = 'claude.exe'")
+    foreach ($name in $DeskAlwaysOn) { $state[$name] = [ordered]@{ open = (Get-SessionProcess $name $claudes).Count -gt 0; covered = $false; alwaysOn = $true } }
     foreach ($name in @($DeskSessions.Keys)) {
-        if ($Only -and $Only -notcontains $name) { continue }
+        if ($Only -and $Only -notcontains $name) {
+            $state[$name] = [ordered]@{ open = (Get-SessionProcess $name $claudes).Count -gt 0; covered = $false }
+            continue
+        }
         $s = $DeskSessions[$name]
         $pending = @(Get-ChildItem -LiteralPath (Join-Path $data "notices\$name") -Filter *.json -File -ErrorAction SilentlyContinue).Count
         $open = (Get-SessionProcess $name $claudes).Count -gt 0
@@ -72,7 +102,7 @@ while ($true) {
             if ($null -eq $unnamed) { $unnamed = (Get-UnnamedClaude $claudes).Count }
             if ($unnamed) { $open = $true; Say-Once "unnamed-$name" "not opening ${name}: a claude.exe without -n is running and might be it" }
         }
-        $state[$name] = [ordered]@{ open = $open; waiting = $pending; lastOpened = $(if ($lastLaunch[$name]) { $lastLaunch[$name].ToString('yyyy-MM-ddTHH:mm:ssZ') } else { $null }) }
+        $state[$name] = [ordered]@{ open = $open; covered = $true; waiting = $pending; lastOpened = $(if ($lastLaunch[$name]) { $lastLaunch[$name].ToString('yyyy-MM-ddTHH:mm:ssZ') } else { $null }) }
         if ($verify.ContainsKey($name) -and ($now - $verify[$name]).TotalSeconds -ge 90) {
             # Did the tab really start it? (A failed start closes its tab at once, so look for the process.)
             if ($open) { Write-LauncherLog $data "$name is running" }
@@ -99,10 +129,20 @@ while ($true) {
             $state[$name].lastOpened = $now.ToString('yyyy-MM-ddTHH:mm:ssZ')
         }
     }
+    # Kevin's portal, every 15 minutes while kevin-portal is covered (portal-watch.ps1: read-only; a notice if new).
+    if ((-not $Only -or $Only -contains 'kevin-portal') -and ($now - $lastPortal).TotalMinutes -ge 15) {
+        $lastPortal = $now
+        try { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'portal-watch.ps1') -Desk $data | Out-Null } catch { }
+    }
     $json = $state | ConvertTo-Json -Depth 4
     if ($json -ne $lastState) {
         $lastState = $json
         try { Write-JsonAtomic (Join-Path $data 'launcher\state.json') ([ordered]@{ updatedAt = $now.ToString('yyyy-MM-ddTHH:mm:ssZ'); pid = $PID; sessions = $state }) } catch { }
+        $lastWrite = $now
+    } elseif (($now - $lastWrite).TotalSeconds -ge 60) {
+        # A heartbeat, so desk-send.ps1 and the Desk can tell the launcher is alive.
+        try { Write-JsonAtomic (Join-Path $data 'launcher\state.json') ([ordered]@{ updatedAt = $now.ToString('yyyy-MM-ddTHH:mm:ssZ'); pid = $PID; sessions = $state }) } catch { }
+        $lastWrite = $now
     }
     if ($Once) { break }
     Start-Sleep -Seconds $Every

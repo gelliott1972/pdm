@@ -33,4 +33,21 @@ Write-JsonAtomic (Join-Path $dir $name) ([ordered]@{
 })
 Write-LauncherLog $data "message from $From to $To queued ($name)"
 $open = (Get-SessionProcess $To).Count -gt 0
-Write-Output ("Queued for $To" + $(if ($open) { ' (it is open; its notice watch will show it).' } else { ' (closed; the launcher will open it within about a minute).' }))
+if ($open) { Write-Output "Queued for $To. It is open; its notice watch will show it."; exit 0 }
+
+# Closed: promise a launch only if the launcher is really running and really covers this session (state.json is
+# rewritten at least every minute while it runs; its pid must be a live launcher).
+$covered = $false; $why = 'the launcher is not running'
+try {
+    $st = Get-Content -Raw -Encoding UTF8 (Join-Path $data 'launcher\state.json') | ConvertFrom-Json
+    $age = ([DateTime]::UtcNow - [DateTime]::Parse($st.updatedAt).ToUniversalTime()).TotalSeconds
+    $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$st.pid)" -ErrorAction SilentlyContinue
+    if (-not $proc -or $proc.CommandLine -notmatch 'desk-launcher\.ps1' -or $age -gt 180) { $why = 'the launcher is not running' }
+    elseif (-not $st.sessions.$To.covered) { $why = "the launcher doesn't cover $To yet" }
+    else { $covered = $true }
+} catch { }
+if ($covered) { Write-Output "Queued for $To. It is closed; the launcher will open it within about a minute." }
+else {
+    Write-LauncherLog $data "message for $To waits: $why"
+    Write-Output "Queued for $To. It isn't opened automatically ($why): open it by hand, or tell Admin."
+}

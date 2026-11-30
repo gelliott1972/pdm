@@ -93,7 +93,7 @@ static class SwGrout
         // --pre-errors-ok (A235, 29 Nov): rebuild errors already there after a full rebuild at open are listed and not counted
         bool preOk = a.Contains("--pre-errors-ok"); a = a.Where(x => x != "--pre-errors-ok").ToArray();
         string cmd = a[0], file = Path.GetFullPath(a[1]);
-        bool write = cmd == "setdims" || cmd == "addfixed" || cmd == "todist" || cmd == "matesup" || cmd == "skpt" || cmd == "setmat" || cmd == "movelist" || cmd == "compsup" || cmd == "gvall" || cmd == "eqadd" || cmd == "setcomplist" || cmd == "updext" || (cmd == "movecomp" && !(a.Length > 5 && a[5] == "dry")) || (cmd == "wzdlen" && a.Length > 3) || cmd == "plane" || cmd == "addcfg" || cmd == "setcomp" || (cmd == "eq" && a.Length > 2) || cmd == "gv" || cmd == "feet" || cmd == "delcomp" || cmd == "matedist" || cmd == "rename" || cmd == "props" || cmd == "kitseed" || cmd == "repoint" || cmd == "resave" || cmd == "breaklink" || (cmd == "remate" && !(a.Length > 5 && a[5] == "dry")) || cmd == "kitcfg" || (cmd == "movemates" && !a.Skip(5).Contains("dry")) || cmd == "brace" || cmd == "replcomp" || (cmd == "fixrel" && !(a.Length > 4 && a[4] == "dry")) || cmd == "delinst" || cmd == "renprops" || cmd == "renumber" || cmd == "setprops" || (cmd == "placekits" && !(a.Length > 8 && a[8] == "dry")) || (cmd == "kitholes" && !a.Skip(5).Contains("dry"));
+        bool write = cmd == "setdims" || cmd == "addfixed" || cmd == "todist" || cmd == "matesup" || cmd == "skpt" || cmd == "setmat" || cmd == "movelist" || cmd == "compsup" || cmd == "gvall" || cmd == "eqadd" || cmd == "setcomplist" || cmd == "updext" || (cmd == "movecomp" && !(a.Length > 5 && a[5] == "dry")) || (cmd == "wzdlen" && a.Length > 3) || cmd == "plane" || cmd == "addcfg" || cmd == "setcomp" || (cmd == "eq" && a.Length > 2) || cmd == "gv" || cmd == "feet" || cmd == "delcomp" || cmd == "matedist" || cmd == "rename" || cmd == "props" || cmd == "kitseed" || cmd == "repoint" || cmd == "resave" || cmd == "breaklink" || (cmd == "remate" && !(a.Length > 5 && a[5] == "dry")) || cmd == "kitcfg" || cmd == "kit2a" || (cmd == "movemates" && !a.Skip(5).Contains("dry")) || cmd == "brace" || cmd == "replcomp" || (cmd == "fixrel" && !(a.Length > 4 && a[4] == "dry")) || cmd == "delinst" || cmd == "renprops" || cmd == "renumber" || cmd == "setprops" || (cmd == "placekits" && !(a.Length > 8 && a[8] == "dry")) || (cmd == "kitholes" && !a.Skip(5).Contains("dry"));
         if (file.StartsWith(@"M:\", StringComparison.OrdinalIgnoreCase) || file.IndexOf("Dropbox", StringComparison.OrdinalIgnoreCase) >= 0 || file.IndexOf(@"\.pdm", StringComparison.OrdinalIgnoreCase) >= 0)
         { Console.Error.WriteLine("REFUSED: never the Dropbox files or .pdm: " + file); return 2; }
         bool inVault = file.StartsWith(@"P:\", StringComparison.OrdinalIgnoreCase) || file.StartsWith(@"C:\PDM\", StringComparison.OrdinalIgnoreCase);
@@ -2130,6 +2130,114 @@ static class SwGrout
                     if (made > 0 && failed == 0 && er == 0) { bool sv = doc.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref e, ref w); Console.WriteLine(sv ? "SAVED\t" + file : "SAVE FAILED\t" + e); if (!sv) rc = 1; }
                     else { Console.WriteLine("NOT SAVED"); rc = 1; }
                 }
+            }
+            else if (cmd == "kit2a")
+            {
+                // kit2a <kit> <config> <seed comp> <z mm> (A250 clean-up, Admin 30 Nov): in <config> only, the two-anchor kit gets its
+                // anchors on the kit's centreline at (0, 0, -z) and (0, 0, +z), the kit origin on the plate centre like every other
+                // configuration. The seed's own three mates (corner point + two parallels) are suppressed in <config>; the sketch
+                // pattern instances are suppressed in <config>; a second instance of the seed's file is added (suppressed in every
+                // other configuration). Each of the two anchors is held by three plane mates: its part plane along kit X coincident
+                // with Right Plane, along kit Y coincident with Top Plane, along kit Z at <z> from Front Plane. Every configuration's
+                // anchor positions are listed before and after; saves only if no configuration has an error and no other
+                // configuration's positions changed.
+                var asm = (AssemblyDoc)doc; var cm2 = doc.ConfigurationManager; var mu = (MathUtility)sw.GetMathUtility();
+                string cfg = a[2], seedName = a[3]; double z = double.Parse(a[4], Inv) / 1000.0;
+                string asmName = Path.GetFileNameWithoutExtension(file);
+                var cfgs = ((string[])doc.GetConfigurationNames()).ToList();
+                Func<Dictionary<string, string>> snap = () =>
+                {
+                    var d = new Dictionary<string, string>();
+                    foreach (var c in cfgs)
+                    {
+                        doc.ShowConfiguration2(c); doc.ForceRebuild3(false);
+                        d[c] = string.Join("  ", ((object[])asm.GetComponents(true) ?? new object[0]).Cast<Component2>()
+                            .Where(k => k.GetSuppression2() != (int)swComponentSuppressionState_e.swComponentSuppressed)
+                            .Select(k => { var t = (double[])k.Transform2.ArrayData; return k.Name2 + " (" + Mm(t[9]) + ", " + Mm(t[10]) + ", " + Mm(t[11]) + " | " + string.Join(" ", t.Take(9).Select(v => Math.Round(v, 4).ToString(Inv))) + ")"; })
+                            .OrderBy(x => x)) + "  errors " + Errors(doc, false);
+                    }
+                    return d;
+                };
+                var before = snap();
+                foreach (var c in cfgs) Console.WriteLine("BEFORE\t" + c + "\t" + before[c]);
+                doc.ShowConfiguration2(cfg); doc.ForceRebuild3(false);
+                var seed = (Component2)asm.GetComponentByName(seedName);
+                if (seed == null) throw new Exception("no component " + seedName);
+                string seedFile = seed.GetPathName(), seedRef = seed.ReferencedConfiguration;
+                var R = (double[])seed.Transform2.ArrayData;
+                // the seed's own mates, suppressed in this configuration only
+                for (var f = (Feature)doc.FirstFeature(); f != null; f = (Feature)f.GetNextFeature())
+                {
+                    if (f.GetTypeName2() != "MateGroup") continue;
+                    for (var m = (Feature)f.GetFirstSubFeature(); m != null; m = (Feature)m.GetNextSubFeature())
+                    {
+                        var mate = m.GetSpecificFeature2() as Mate2; if (mate == null || m.IsSuppressed()) continue;
+                        bool mine = false;
+                        for (int k = 0; k < mate.GetMateEntityCount(); k++) if (S(() => mate.MateEntity(k).ReferenceComponent.Name2) == seedName) mine = true;
+                        if (!mine || mate.Type != (int)swMateType_e.swMateCOINCIDENT) continue;
+                        Console.WriteLine("SUPPRESS MATE\t" + m.Name + "\t" + m.SetSuppression2((int)swFeatureSuppressionAction_e.swSuppressFeature, (int)swInConfigurationOpts_e.swThisConfiguration, null));
+                    }
+                }
+                // pattern instances off in this configuration
+                foreach (Component2 k in ((object[])asm.GetComponents(true) ?? new object[0]).Cast<Component2>())
+                    if (k.Name2 != seedName && k.GetPathName() == seedFile && k.GetSuppression2() != (int)swComponentSuppressionState_e.swComponentSuppressed)
+                        Console.WriteLine("SUPPRESS COMP\t" + k.Name2 + "\t" + k.SetSuppression2((int)swComponentSuppressionState_e.swComponentSuppressed));
+                // the second anchor, same file and configuration as the seed, same rotation, at +z
+                var nc = asm.AddComponent5(seedFile, (int)swAddComponentConfigOptions_e.swAddComponentConfigOptions_CurrentSelectedConfig, "", false, seedRef, 0, 0, z);
+                if (nc == null) throw new Exception("could not add " + seedFile);
+                var T2 = (double[])R.Clone(); T2[9] = 0; T2[10] = 0; T2[11] = z;
+                nc.Transform2 = (MathTransform)mu.CreateTransform(T2);
+                var T1 = (double[])R.Clone(); T1[9] = 0; T1[10] = 0; T1[11] = -z;
+                seed.Transform2 = (MathTransform)mu.CreateTransform(T1);
+                Console.WriteLine("ADDED\t" + nc.Name2 + "\t" + seedRef);
+                // each anchor: its origin point on Top Plane and Right Plane, at <z> from Front Plane; the new anchor's Top and Front
+                // part planes parallel to the seed's (the anchor is turned about its own axis in the kit, so not square to it)
+                var newMates = new List<Feature>();
+                Func<string, string, string, string, int, double, Feature> mate2 = (n1, t1, n2, t2, mt, d) =>
+                {
+                    doc.ClearSelection2(true);
+                    bool s1 = doc.Extension.SelectByID2(n1, t1, 0, 0, 0, false, 1, null, 0), s2 = doc.Extension.SelectByID2(n2, t2, 0, 0, 0, true, 1, null, 0);
+                    if (!s1 || !s2) throw new Exception("could not select " + n1 + " / " + n2 + " (" + s1 + "/" + s2 + ")");
+                    int er; var mf = asm.AddMate5(mt, (int)swMateAlign_e.swMateAlignCLOSEST, false, d, d, d, 0, 0, 0, 0, 0, false, false, 0, out er) as Feature;
+                    if (mf == null) throw new Exception("mate failed " + n1 + " / " + n2 + " error " + er);
+                    doc.ForceRebuild3(false); newMates.Add(mf); return mf;
+                };
+                foreach (var comp in new[] { seed, nc })
+                {
+                    double zc = comp == seed ? -z : z;
+                    string org = "Point1@Origin@" + comp.Name2 + "@" + asmName;
+                    if (comp == nc)
+                    {
+                        mate2("Top Plane@" + nc.Name2 + "@" + asmName, "PLANE", "Top Plane@" + seed.Name2 + "@" + asmName, "PLANE", (int)swMateType_e.swMatePARALLEL, 0);
+                        mate2("Front Plane@" + nc.Name2 + "@" + asmName, "PLANE", "Front Plane@" + seed.Name2 + "@" + asmName, "PLANE", (int)swMateType_e.swMatePARALLEL, 0);
+                    }
+                    mate2(org, "EXTSKETCHPOINT", "Top Plane", "PLANE", (int)swMateType_e.swMateCOINCIDENT, 0);
+                    mate2(org, "EXTSKETCHPOINT", "Right Plane", "PLANE", (int)swMateType_e.swMateCOINCIDENT, 0);
+                    var mf = mate2(org, "EXTSKETCHPOINT", "Front Plane", "PLANE", (int)swMateType_e.swMateDISTANCE, z);
+                    var tt = (double[])comp.Transform2.ArrayData;
+                    if (Math.Abs(tt[11] - zc) > 1e-6)
+                    {   // the distance went the wrong way: flip it
+                        var dm = (DistanceMateFeatureData)mf.GetDefinition(); dm.FlipDimension = !dm.FlipDimension; mf.ModifyDefinition(dm, doc, null);
+                        doc.ForceRebuild3(false); tt = (double[])comp.Transform2.ArrayData;
+                    }
+                    Console.WriteLine("PLACED	" + comp.Name2 + "	at (" + Mm(tt[9]) + ", " + Mm(tt[10]) + ", " + Mm(tt[11]) + ")	rotation " + string.Join(" ", tt.Take(9).Select(v => Math.Round(v, 5).ToString(Inv))) + "	seed was " + string.Join(" ", R.Take(9).Select(v => Math.Round(v, 5).ToString(Inv))));
+                }
+                // the new mates and the new component exist only in this configuration
+                var others = cfgs.Where(c => c != cfg).ToArray();
+                foreach (var mf in newMates) mf.SetSuppression2((int)swFeatureSuppressionAction_e.swSuppressFeature, (int)swInConfigurationOpts_e.swSpecifyConfiguration, others);
+                foreach (var c in others) { doc.ShowConfiguration2(c); ((Component2)asm.GetComponentByName(nc.Name2)).SetSuppression2((int)swComponentSuppressionState_e.swComponentSuppressed); }
+                var after = snap();
+                int bad = 0;
+                foreach (var c in cfgs)
+                {
+                    bool same = before[c] == after[c];
+                    Console.WriteLine("AFTER\t" + c + "\t" + (c == cfg ? "" : same ? "UNCHANGED\t" : "CHANGED\t") + after[c]);
+                    if (c != cfg && !same) bad++;
+                    if (!after[c].EndsWith("errors 0")) bad++;
+                }
+                doc.ShowConfiguration2(cfg); doc.ForceRebuild3(false);
+                if (bad == 0) { bool ok = doc.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref e, ref w); Console.WriteLine(ok ? "SAVED\t" + file : "SAVE FAILED\t" + e); if (!ok) rc = 1; }
+                else { Console.WriteLine("NOT SAVED\t" + bad + " problems"); rc = 1; }
             }
             else if (cmd == "kitcfg")
             {

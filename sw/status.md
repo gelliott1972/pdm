@@ -1,5 +1,33 @@
 # SW status
 
+## 30 Nov (night): HAND-OVER to sw-laptop (Grant, Desk A45)
+
+SOLIDWORKS jobs move to sw-laptop (DESKTOP-5KOMOHJ). This PC's SW is the backup: no SOLIDWORKS, no check-outs here.
+State when handed over: paused for Grant (PC too slow); nothing checked out by SW, no writable P:\ files, SOLIDWORKS idle.
+
+**Before anything:** start only on Admin's word. Then: `pdm get` before every check-out (A258) and check each file is the
+vault's latest; pdm CLI one at a time, output to a file; mate, don't fix (vault changes are mated like James's); check
+James's locks first; one heavy job at a time.
+
+**Copy to the laptop (via Dropbox, then into the same paths):** `C:\PDM-work\grout\a248\` (199 MB: plans, rail lists,
+rehearsal copies B06/B11/B11b, proofs, James-compare proofs). Code comes by git: `sw\weekend\*`, `tools\sw-macros\SwGrout.cs`,
+`SwMate.cs` (rebuild the .exe on the laptop with csc against its own SOLIDWORKS 2026 interop DLLs in `tools\sw-macros\bin\`;
+bin is not in git).
+
+| Job | State | Inputs | Gotchas |
+| --- | --- | --- | --- |
+| Anchors under the K-beam landing plates, 06/11 (A248, A250, A255) | B-06 and B-11 rehearsed and all proofs passed on copies; C-11 vault run stopped before saving (released). Not checked in | `a248\plan.tsv` (BEAM_2A rows at Z 729.333; old in `plan-before-kit2a.tsv`), `plan-brk.tsv` (B-11's 3 bracket kits), scripts `sw\weekend\a248_run.sh` (add + mate + xfdiff, `--vault`, `PLAN=`), `mates248.py`, `brk250.py`, `a248_proofs.sh` | The BEAM_2A kit configuration is built only on the copy `a248\B06\APEX\GNRIC\MDL-ANCHOR-GNRIC.SLDASM` (SwGrout `kit2a`); it must be redone on the vault kit, which James held (check his lock). Diff each screen against James's 30 Nov check-ins before re-running (his SFA-2T/3T moved on B-06/C-06) |
+| C-06 clash fix | Found, not started | `a248\proofs-J-C06\` (interference, bolts, STEP) | After James's 30 Nov check-in, C-06's SFA-2T seats moved 6 mm: 4 new nut/washer clashes (~430-450 mm3). Cause: the 06 rails and bolts from joint 8.2 are FIXED at screen level, so they didn't follow. B-06 is clean |
+| Joint 8.2 re-mate (06s) | Not started | as above | Replace the fixed rails/bolts with mates to the seats (mate, don't fix), then re-run interference and every-bolt |
+| 11s rail re-point | Lists ready, not started | `a248\rails-08A11.tsv`, `-08B11.tsv`, `-08C11.tsv` (12 lines each: Default, instance, `446<As Machined>`) | James renamed 08XXX-BRA-01's configurations (now `446<As Machined>` / `946<As Machined>`); A/B/C-11 still store Default, so they open with the 946 rail (500 too long) |
+| 04 fix list (Grant's write-up, A251) | Document done: `docs\handover\04-fix-list-2026-11-30\04-fix-list.md` + pictures (not committed: docs\ is Admin's). Item 0 text (B-04's missing grid-4 member, A256) not yet added; pictures `0-A04-grid2-member.png`, `0-B04-grid4-member.png` are made | `sw\weekend\fixpic.py`, `fixpics.sh`, `fixpics2.sh`, `diagx.py`, `kbend4.py`, `hbwends.py` (read-only, from plain STEPs) | Item 0 still needs Grant's choice of position: (a) same distance from the rail end as A-04, (b) same length as A-04 (the picture shows b). The third option clashes with the wall plate. Ask in plain words (ask-grant) |
+| Speed test (A253) | After the anchors check-in | Dev: `python -I tools\sestp2\sestp2.py run --top "P:\APEX\SC08\LS-08X-06\LS-08A-06+STRUCTURE.SLDASM" --config Default --ls LS-08A-06 --plain --label test` | Compare geometry with the earlier A-06 plain run, and the time. The A-06 pin moves with the anchor kit, as expected |
+| ID test (A184) | Dev's tool, built, not run by SW | `tools\sw-macros\SwIdTest.cs`, `idtest-run.ps1`; works only under `C:\PDM-work\idtest\` | The runner stops unless the SOLIDWORKS lock is dev's: confirm with Admin who runs it |
+
+Other gotchas: the anchor kit sits turned 30° inside its configuration, so kit2a mates origin-to-planes plus parallels to the
+seed, not square mates; STEP names carry no instance numbers (match by file name/path); SwMate refuses to save on any failed
+mate or any move above 0.001; restart SOLIDWORKS between long jobs or past ~20 GB private memory.
+
 ## 29 Nov (night): new run order (APEX-A168/A169/A170), planned, waiting on Grant's go
 
 **Update 23:15Z:** D CHECKED IN (65 files, latest 2026-11-28T23:08:49Z; PartNos 08XXX-PLP-34/-35, GNRIC-LMP-21/22/23, GNRIC-LWP-25, 08X06-SFW-05, 08X11-DBP-02, 08B11-DBP-02). A159 checked in 17:07:33Z (BC-07), A164 17:29:50Z (04s). SSO was out 17:50-22:45Z (Desk A39). Now: the five plain exports (A/B/C-06, B/C-11), then job 3 replay (rehearsed: `C:\PDM-work\grout\roof\job3-prep.md`), plain A-11, square-edge pair, A38 (4 BC-07 LPPs to the mirror), Draw's slot. D notes: `C:\PDM-work\d-run\proof\D-stopped-notes.md`.

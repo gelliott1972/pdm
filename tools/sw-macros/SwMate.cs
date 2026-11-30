@@ -57,8 +57,14 @@ static class SwMate
                     if (Dot(n, d) < 1 - 1e-6) continue;
                     if (Math.Abs(Dot(Sub(p, o), n)) > 1e-5) continue;
                     var bx = (double[])f.GetBox(); // part space
-                    var c1 = Xf(t, new[] { bx[0], bx[1], bx[2] }, false); var c2 = Xf(t, new[] { bx[3], bx[4], bx[5] }, false);
-                    bool inside = true; for (int i = 0; i < 3; i++) if (p[i] < Math.Min(c1[i], c2[i]) - 1e-5 || p[i] > Math.Max(c1[i], c2[i]) + 1e-5) inside = false;
+                    // A248: all 8 corners (a part turned inside its kit turns its box too; two corners are not enough)
+                    var lo = new[] { 1e9, 1e9, 1e9 }; var hi = new[] { -1e9, -1e9, -1e9 };
+                    for (int m = 0; m < 8; m++)
+                    {
+                        var cc = Xf(t, new[] { bx[(m & 1) == 0 ? 0 : 3], bx[(m & 2) == 0 ? 1 : 4], bx[(m & 4) == 0 ? 2 : 5] }, false);
+                        for (int i = 0; i < 3; i++) { lo[i] = Math.Min(lo[i], cc[i]); hi[i] = Math.Max(hi[i], cc[i]); }
+                    }
+                    bool inside = true; for (int i = 0; i < 3; i++) if (p[i] < lo[i] - 1e-5 || p[i] > hi[i] + 1e-5) inside = false;
                     if (inside) return f;
                 }
             }
@@ -76,7 +82,10 @@ static class SwMate
     static int Main(string[] a)
     {
         var args = a.ToList(); bool co = args.Remove("--checked-out");
-        string flo = null; int fi = args.IndexOf("--float"); if (fi >= 0) { flo = args[fi + 1]; args.RemoveRange(fi, 2); }
+        var flos = new List<string>(); int fi;   // A248: --float may be given several times
+        while ((fi = args.IndexOf("--float")) >= 0) { flos.Add(args[fi + 1]); args.RemoveRange(fi, 2); }
+        // A248: mates may also come from a file, one per line (@file)
+        args = args.SelectMany(x => x.StartsWith("@") ? File.ReadAllLines(x.Substring(1)).Where(l => l.Trim().Length > 0) : new[] { x }).ToList();
         if (args.Count < 2) { Console.Error.WriteLine("Usage: SwMate <asm> [--checked-out] [--float <comp>] <mate>..."); return 2; }
         string file = Path.GetFullPath(args[0]);
         if (file.StartsWith(@"M:\", StringComparison.OrdinalIgnoreCase) || file.IndexOf("Dropbox", StringComparison.OrdinalIgnoreCase) >= 0 || file.IndexOf(@"\.pdm", StringComparison.OrdinalIgnoreCase) >= 0) { Console.Error.WriteLine("REFUSED"); return 2; }
@@ -95,11 +104,12 @@ static class SwMate
             var pre = new List<string>(); Errs(doc, pre);
             Console.WriteLine("PRE-EXISTING\t" + pre.Count + " errors\t" + string.Join(", ", pre));
             var comps = ((object[])asm.GetComponents(false) ?? new object[0]).Cast<Component2>().ToDictionary(c => c.Name2, StringComparer.OrdinalIgnoreCase);
-            double[] before = null; Component2 fc = null;
-            if (flo != null)
+            var fcs = new List<Tuple<Component2, double[]>>();
+            foreach (var flo in flos)
             {
+                Component2 fc;
                 if (!comps.TryGetValue(flo, out fc)) { Console.WriteLine("FAILED\tno " + flo); return 3; }
-                before = (double[])fc.Transform2.ArrayData;
+                fcs.Add(Tuple.Create(fc, (double[])fc.Transform2.ArrayData));
                 if (fc.IsFixed()) { doc.ClearSelection2(true); fc.Select4(false, null, false); asm.UnfixComponent(); doc.ClearSelection2(true); }
                 Console.WriteLine("FLOATED\t" + flo + "\tfixed now " + fc.IsFixed());
             }
@@ -107,9 +117,16 @@ static class SwMate
             foreach (var m in args.Skip(1))
             {
                 n++; var p = m.Split(';');
-                Component2 ca, cb;
-                if (!comps.TryGetValue(p[1], out ca) || !comps.TryGetValue(p[5], out cb)) { Console.WriteLine("MATE " + n + "\tFAILED no component"); continue; }
-                var fa = Find(ca, p[2], V(p[3]), V(p[4])); var fb = Find(cb, p[6], V(p[7]), V(p[8]));
+                // A248: "<kit>/*" = any part directly under that subassembly whose face matches (first found)
+                Func<string, string, string, string, Face2> pick = (nm, kind, pt, dir) =>
+                {
+                    Component2 c;
+                    if (!nm.EndsWith("/*")) return comps.TryGetValue(nm, out c) ? Find(c, kind, V(pt), V(dir)) : null;
+                    var pfx = nm.Substring(0, nm.Length - 1);
+                    foreach (var kv in comps) if (kv.Key.StartsWith(pfx, StringComparison.OrdinalIgnoreCase) && kv.Key.IndexOf('/', pfx.Length) < 0) { var f = Find(kv.Value, kind, V(pt), V(dir)); if (f != null) return f; }
+                    return null;
+                };
+                var fa = pick(p[1], p[2], p[3], p[4]); var fb = pick(p[5], p[6], p[7], p[8]);
                 if (fa == null || fb == null) { Console.WriteLine("MATE " + n + "\tFAILED face " + (fa == null ? p[1] : p[5])); continue; }
                 doc.ClearSelection2(true);
                 bool s1 = ((Entity)fa).Select4(true, null), s2 = ((Entity)fb).Select4(true, null);
@@ -123,8 +140,8 @@ static class SwMate
             doc.ForceRebuild3(false);
             var now = new List<string>(); Errs(doc, now); var fresh = now.Where(x => !pre.Contains(x)).ToList();
             double moved = 0;
-            if (fc != null) { var aft = (double[])fc.Transform2.ArrayData; for (int i = 0; i < 12; i++) moved = Math.Max(moved, Math.Abs(aft[i] - before[i]) * (i >= 9 ? 1000 : 1)); }
-            Console.WriteLine("RESULT\tmates " + ok + "/" + n + "\tnew errors " + fresh.Count + " " + string.Join(", ", fresh) + "\tfloated part moved " + moved.ToString("0.####", Inv) + (fc != null ? " mm/rot" : ""));
+            foreach (var t in fcs) { var aft = (double[])t.Item1.Transform2.ArrayData; double m1 = 0; for (int i = 0; i < 12; i++) m1 = Math.Max(m1, Math.Abs(aft[i] - t.Item2[i]) * (i >= 9 ? 1000 : 1)); if (m1 > 0.001) Console.WriteLine("  MOVED\t" + t.Item1.Name2 + "\t" + m1.ToString("0.####", Inv)); moved = Math.Max(moved, m1); }
+            Console.WriteLine("RESULT\tmates " + ok + "/" + n + "\tnew errors " + fresh.Count + " " + string.Join(", ", fresh) + "\tfloated parts " + fcs.Count + ", most moved " + moved.ToString("0.####", Inv) + " mm/rot");
             if (ok != n || fresh.Count > 0 || moved > 0.001) { rc = 1; Console.WriteLine("NOT SAVED"); }
             else { int se = 0, swn = 0; bool sv = doc.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref se, ref swn); Console.WriteLine(sv ? "SAVED\t" + file : "SAVE FAILED\t" + se); if (!sv) rc = 1; }
         }

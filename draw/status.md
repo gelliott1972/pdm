@@ -260,3 +260,17 @@ Questions this raises for Grant (not acted on): whether Draw should drop the bot
 - Desk answer watch: Monitor with `desk-notices.ps1 -Session draw`, re-arm every 30 min (`desk.py wait` refuses PDM session names).
 - P: is read-only to Draw except with Grant's OK for named drawings; Draw.exe refuses paths outside `scratch\draw-test`. TaskStop does not kill a bash script: kill by command line and check no Draw.exe runs before unlocking. Never `rm` with shell variables.
 - Keep `desk\status\draw.json` current at every change (scratchpad helper is gone after a restart: write state, doing, waitingOn, updatedAt; .tmp then replace).
+
+## 30 Nov: update before the window is closed (A257). Read with the 29 Nov HANDOVER above
+
+- Nothing has changed on the joint 8.2 drawings since the 29 Nov handover: no SOLIDWORKS time yet, nothing checked out,
+  no lock held, nothing running. The plan in the handover stands (fresh copies of all 18, post-D models).
+- Paused since 29 Nov for the PC cool-down (Grant, via Admin). Do not start until Admin gives the word, then wait for
+  SW's hand-over of SOLIDWORKS.
+- New standing rules since the handover:
+  - A219/A221: no long logs or whole PDFs into the conversation (grep, tail, summary lines); helper agents on Opus at
+    medium effort, Haiku only for repetitive picture-heavy runs, not Sonnet; save notes and compact past about 300k
+    tokens; one heavy build at a time, BLAS threads capped at 2.
+  - 30 Nov: before any Desk ticket, question or document for Grant, load the `ask-grant` skill and follow it. This
+    applies to the review ticket for the 18 drawings.
+- On restart: re-arm the Desk notice watch (Monitor, desk-notices.ps1 -Session draw, 30 min, re-arm at expiry).

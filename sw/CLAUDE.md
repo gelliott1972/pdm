@@ -60,3 +60,13 @@ Current brief: `docs\briefs\import-0804.md` (decisions in `docs\imports\LS-08X-0
 Send with SendMessage as usual. If the target isn't in ListAgents, or the send fails, leave the message instead (the launcher opens that session where it runs):
 `powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/desk-send.ps1" -From sw -To <target> -Text "<message>"`
 (For a long message, write it to a file and use `-File <path>`.) Never both. admin and apex-admin are always open: SendMessage only. A message left this way reaches the target as a peer's message, not Grant's.
+
+## Closing when idle (APEX-A257/A262)
+You run only when you have work. When your Desk notice watch expires (Monitor "Desk answer notices for sw"), first check whether anything is open: a running background task or Monitor other than the watch, a job you were asked to do that isn't finished, a reply you expect within the hour, or SOLIDWORKS work (holding the lock or queued). If anything is open, re-arm the watch as usual. If nothing is open:
+1. Make sure your status/handover notes say where you are and what's next.
+2. Run: `powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/session-close.ps1" -Session sw -Note "<one line: where you are>"`
+   It sets your Desk status to closed and ends this session. If it says "Not closed: ...", re-arm the watch and carry on.
+When you're reopened, your first prompt says so: start your notice watch and act on what it shows (Desk answers and messages left for you).
+
+## Download latest before every check-out (APEX-A258)
+Grant's rule for everyone, every time: run Get latest (`pdm get`, or **Get latest** on the page) before checking anything out, and make sure each file you check out is the vault's latest version. If it isn't, stop and say so. Stale copies are the main way edits get lost.

@@ -61,3 +61,6 @@ You run only when you have work. When your Desk notice watch expires (Monitor "D
 2. Run: `powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/session-close.ps1" -Session draw -Note "<one line: where you are>"`
    It sets your Desk status to closed and ends this session. If it says "Not closed: ...", re-arm the watch and carry on.
 When you're reopened, your first prompt says so: start your notice watch and act on what it shows (Desk answers and messages left for you).
+
+## Download latest before every check-out (APEX-A258)
+Grant's rule for everyone, every time: run Get latest (`pdm get`, or **Get latest** on the page) before checking anything out, and make sure each file you check out is the vault's latest version. If it isn't, stop and say so. Stale copies are the main way edits get lost.

@@ -50,3 +50,6 @@ Phase 0 is done when each of these has a short written result (worked / didn't /
 Send with SendMessage as usual. If the target isn't in ListAgents, or the send fails, leave the message instead (the launcher opens that session where it runs):
 `powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/desk-send.ps1" -From admin -To <target> -Text "<message>"`
 (For a long message, write it to a file and use `-File <path>`.) Never both. admin and apex-admin are always open: SendMessage only. A message left this way reaches the target as a peer's message, not Grant's.
+
+## Download latest before every check-out (APEX-A258)
+Grant's rule for everyone, every time: run Get latest (`pdm get`, or **Get latest** on the page) before checking anything out, and make sure each file you check out is the vault's latest version. If it isn't, stop and say so. Stale copies are the main way edits get lost.

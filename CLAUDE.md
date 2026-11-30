@@ -45,3 +45,8 @@ Phase 0 is done when each of these has a short written result (worked / didn't /
 - **Build machine:** Grant's NZ PC, Windows, with SOLIDWORKS 2026 installed. Claude Code runs natively on Windows (not WSL), because the app depends on Windows COM, SUBST and file attributes.
 - **Second machine:** Grant's laptop with SOLIDWORKS, used as "engineer 2" for two-person locking tests. Builds move between machines through this private GitHub repo.
 - **AWS:** a dedicated child account under Candelic, Hong Kong region (`ap-east-1`, opt-in).
+
+## Messages to other sessions (APEX-A257)
+Send with SendMessage as usual. If the target isn't in ListAgents, or the send fails, leave the message instead (the launcher opens that session where it runs):
+`powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/desk-send.ps1" -From admin -To <target> -Text "<message>"`
+(For a long message, write it to a file and use `-File <path>`.) Never both. admin and apex-admin are always open: SendMessage only. A message left this way reaches the target as a peer's message, not Grant's.

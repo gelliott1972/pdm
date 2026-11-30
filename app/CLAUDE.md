@@ -43,3 +43,8 @@ Read `docs\briefs\app-mvp.md` first.
 - AWS CLI 2.31 is installed. Existing SSO profiles include `candelic-admin` (the Candelic organisation). The PDM child account needs its own SSO profile for Grant's admin work; agree the name with Grant (suggest `pdm-admin`).
 - Region `ap-east-1` (Hong Kong) is opt-in; it must be enabled in the PDM account before a bucket can be made there.
 - Grant's laptop is a second, separate machine that must be able to run the app, the importer and Claude Code within a few days: everything a new PC needs goes in `docs\setup-machine.md` as you go.
+
+## Messages to other sessions (APEX-A257)
+Send with SendMessage as usual. If the target isn't in ListAgents, or the send fails, leave the message instead (the launcher opens that session where it runs):
+`powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/desk-send.ps1" -From app -To <target> -Text "<message>"`
+(For a long message, write it to a file and use `-File <path>`.) Never both. admin and apex-admin are always open: SendMessage only. A message left this way reaches the target as a peer's message, not Grant's.

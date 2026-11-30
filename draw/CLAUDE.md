@@ -49,3 +49,15 @@ Read, in this order: `docs\research\drawing-workflows.md`, `docs\research\autoca
 - **Never write to the live Dropbox APEX files** (`M:\`).
 - **Document Manager key:** `SW_DM_KEY` user environment variable. Never print or log it.
 - **Git:** commit only your own files, by path (never `git add -A`). New commits only: never amend, reset or rebase (one shared working copy). Admin pushes.
+
+## Messages to other sessions (APEX-A257)
+Send with SendMessage as usual. If the target isn't in ListAgents, or the send fails, leave the message instead (the launcher opens that session where it runs):
+`powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/desk-send.ps1" -From draw -To <target> -Text "<message>"`
+(For a long message, write it to a file and use `-File <path>`.) Never both. admin and apex-admin are always open: SendMessage only. A message left this way reaches the target as a peer's message, not Grant's.
+
+## Closing when idle (APEX-A257)
+You run only when you have work. When your Desk notice watch expires (Monitor "Desk answer notices for draw"), first check whether anything is open: a running background task or Monitor other than the watch, a job you were asked to do that isn't finished, a reply you expect within the hour, or SOLIDWORKS work (holding the lock or queued). If anything is open, re-arm the watch as usual. If nothing is open:
+1. Make sure your status/handover notes say where you are and what's next.
+2. Run: `powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/session-close.ps1" -Session draw -Note "<one line: where you are>"`
+   It sets your Desk status to closed and ends this session. If it says "Not closed: ...", re-arm the watch and carry on.
+When you're reopened, your first prompt says so: start your notice watch and act on what it shows (Desk answers and messages left for you).

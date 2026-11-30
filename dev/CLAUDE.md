@@ -47,3 +47,8 @@ Current brief: `docs\briefs\import-0804.md` (decisions in `docs\imports\LS-08X-0
 - C# 5 with `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /platform:x64`, run from PowerShell (Git Bash mangles `/nologo`). The PDM app itself is .NET 8 (`src\Pdm`, App's).
 - Python with openpyxl, run as `python -I`.
 - Document Manager key: `SW_DM_KEY` user environment variable. Never print or log it.
+
+## Messages to other sessions (APEX-A257)
+Send with SendMessage as usual. If the target isn't in ListAgents, or the send fails, leave the message instead (the launcher opens that session where it runs):
+`powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/grant/AppData/Local/PDM-Desk/desk-send.ps1" -From dev -To <target> -Text "<message>"`
+(For a long message, write it to a file and use `-File <path>`.) Never both. admin and apex-admin are always open: SendMessage only. A message left this way reaches the target as a peer's message, not Grant's.

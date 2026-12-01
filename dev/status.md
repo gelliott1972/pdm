@@ -1,6 +1,6 @@
 # Dev status
 
-Updated 30 Nov 2026 (paused for Grant; closing while idle).
+Updated 1 Dec 2026 (closing while idle).
 
 ## Where I am, 30 Nov
 
@@ -8,6 +8,7 @@ Updated 30 Nov 2026 (paused for Grant; closing while idle).
 | --- | --- |
 | Exporter stream 1 test copies (A181 job 2): SwSestp2.exe, tools\sestp2\sestp2.py | Built and committed. 96f0ffd (30 Nov): --plain skips the per-body steel sweep; TIME lines per stage; plain_steel.py fills the steel side and END STEEL from the STEP with stepkit (byte-identical _LED.txt on copies of A-06 2118Z and B-04 2254Z) |
 | A-06 plain speed test | Waits for Grant's go and a gate slot (lock held as sw). The command and the comparison are in my message to Admin of 30 Nov |
+| PDM: admin CLI counts Grant's page check-outs as its own (1 Dec, GNRIC-PLP set read-only by a CLI get) | Done, 4a2db39, pushed; `pdm selftest` 8/8; App publishes when Grant OKs a version |
 | flexcheck (A199) | Done, d30911e: fasteners turned only about their bolt axis = info; moves only B-11 -19/-20 |
 | SwCmd gate (A181 job 1) | SwCmd-next.exe built and tested (gate-test.ps1, 61 checks); the swap to SwCmd.exe waits for Admin's word and Grant's OK |
 | pdm.lock hold around Dev's P:\ writes | Not started; after the swap, on Admin's word |

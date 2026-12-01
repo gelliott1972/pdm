@@ -37,6 +37,9 @@ try
             return await new Page(settings).RunAsync(openBrowser: !args.Contains("--no-open"));
         case "shell":
             return await Shell(settings);
+        case "selftest":
+            // Checks that need no login, vault or files (1 Dec): who counts as "mine" for the page and the admin CLI.
+            return SelfTest();
         case "load":
             return await Load(settings, args.Contains("--dry"), Arg(args, "--note"));
         case "move" when args.Length >= 2:
@@ -213,6 +216,7 @@ try
             Console.WriteLine("       pdm restore <file> [<file> ...]   admin: bring removed files back into the vault (get puts them on this PC)");
             Console.WriteLine("       pdm checkin <file> [<file> ...] --note \"...\"   admin: check in just these files, checked out here as the admin login");
             Console.WriteLine("       pdm get          admin: Download latest for this PC's root, with the admin login");
+            Console.WriteLine("       pdm selftest     checks that need no login (who counts as the admin's own check-outs)");
             Console.WriteLine("       pdm pdf <drawing|model|folder/> ... [--local]   admin: PDFs only, no release, into Documents\\PDM PDFs (nothing written to P:\\ or the vault)");
             Console.WriteLine("       pdm needs-drawing   admin: the Needs drawing lists (reads only)");
             Console.WriteLine("       pdm relink [--write]   admin: references recorded as missing that are in the vault now (shows them; --write records them)");
@@ -352,6 +356,34 @@ static List<string> Files(Settings s, string[] args, Func<Round.Row, bool>? pick
 }
 
 // The options each command takes; anything else starting with - or / is refused before the command runs.
+// pdm selftest: the check-out ownership rule both ways for the admin, on made-up records (no login, nothing written).
+static int SelfTest()
+{
+    string here = Environment.MachineName, elsewhere = here + "-OTHER";
+    FileRecord Rec(string? by, string machine) => new() { Path = "TEST/x.SLDPRT", LockedBy = by, LockMachine = by == null ? null : machine };
+    // (what, record, the engine's login, its alsoMine, expected Mine)
+    var cases = new (string What, FileRecord F, string Email, string? Also, bool Want)[]
+    {
+        ("page check-out by Grant, admin CLI on the same PC (1 Dec bug: get set it read-only)", Rec(Activity.AdminEmail, here), AdminCliLogin, Activity.AdminEmail, true),
+        ("admin CLI check-out, Grant's page on the same PC", Rec(AdminCliLogin, here), Activity.AdminEmail, AdminCliLogin, true),
+        ("page check-out by Grant on another PC, admin CLI here", Rec(Activity.AdminEmail, elsewhere), AdminCliLogin, Activity.AdminEmail, false),
+        ("someone else's check-out on this PC, admin CLI", Rec("james@example.com", here), AdminCliLogin, Activity.AdminEmail, false),
+        ("someone else's check-out on this PC, Grant's page", Rec("james@example.com", here), Activity.AdminEmail, AdminCliLogin, false),
+        ("not checked out, admin CLI", Rec(null, here), AdminCliLogin, Activity.AdminEmail, false),
+        ("a non-admin page (no alsoMine), the admin CLI's check-out", Rec(AdminCliLogin, here), "james@example.com", null, false),
+        ("a non-admin page, its own check-out", Rec("james@example.com", here), "james@example.com", null, true),
+    };
+    int bad = 0;
+    foreach (var c in cases)
+    {
+        bool got = Engine.IsMine(c.F, here, c.Email, c.Also);
+        if (got != c.Want) bad++;
+        Console.WriteLine($"{(got == c.Want ? "OK  " : "FAIL")}  {c.What}: mine = {got}");
+    }
+    Console.WriteLine(bad == 0 ? $"selftest: all {cases.Length} passed" : $"selftest: {bad} of {cases.Length} FAILED");
+    return bad == 0 ? 0 : 1;
+}
+
 static string[] Options(string command) => command switch
 {
     "page" => ["--no-open"],
@@ -399,7 +431,9 @@ static async Task<int> Admin(Settings s, Func<Pdm.Index, Vault, Engine, Task<int
     var index = new Pdm.Index(db, s);
     var vault = new Vault(s3, s);
     Console.WriteLine($"Vault: {s.Bucket}, {s.FilesTable}; local root {s.LocalRoot}");
-    return await job(index, vault, new Engine(s, index, vault, AdminEmail, AdminName, true, Console.WriteLine));
+    // alsoMine: Grant's page login, so his page check-outs on this PC are the admin CLI's own too (1 Dec: a CLI get set
+    // GNRIC-PLP, checked out on the page, back to read-only). The page does the same the other way (Page.cs).
+    return await job(index, vault, new Engine(s, index, vault, AdminEmail, AdminName, true, Console.WriteLine, alsoMine: Activity.AdminEmail));
 }
 
 // Output sets with Grant's SSO login (profile pdm-admin).

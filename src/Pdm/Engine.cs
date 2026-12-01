@@ -622,7 +622,12 @@ public sealed class Engine(Settings s, Index index, Vault vault, string email, s
     }
 
     // My lock means mine on this PC: the same person's check-out on another PC is that PC's working copy.
-    public bool Mine(FileRecord f) => f.LockMachine == machine && f.LockedBy != null && (f.LockedBy == email || f.LockedBy == alsoMine);
+    public bool Mine(FileRecord f) => IsMine(f, machine, email, alsoMine);
+    // Checked out on this PC by this login, or by the login whose check-outs count as this one's (alsoMine). Both ways
+    // for the admin (1 Dec): the page counts the admin CLI's check-outs as Grant's, and the admin CLI counts Grant's page
+    // check-outs as its own, so a CLI get no longer sets a file Grant checked out on the page back to read-only.
+    public static bool IsMine(FileRecord f, string machine, string email, string? alsoMine) =>
+        f.LockMachine == machine && f.LockedBy != null && (f.LockedBy == email || (alsoMine != null && f.LockedBy == alsoMine));
 
     // The login a lock of mine is held under (for the conditional writes that end it): its own, or mine.
     string Holder(FileRecord f) => Mine(f) ? f.LockedBy! : email;

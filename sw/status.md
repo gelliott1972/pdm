@@ -8,6 +8,8 @@
 | 08BXX-MSW-01 16 mm / 08BXX-MSP-01 slot 40/67 after James's 3 Dec save | Both survived (Boss-Extrude1 16 in all 4 configurations; slot 27 c/c at 53.5 = 40/67). Read-only |
 | SC10 B check-in | 14 new files in the vault 15:12Z (C:\PDM-work\sc10b\STATE.md) |
 | SC10 C straight-run bolts, 10X03-PLP-01 Description, C check-in | Done 15:32-15:34Z (C:\PDM-work\sc10c\STATE.md); pack 13 refreshed. B's pack 12 report still says held (asked apex-admin) |
+| 08A04-KBP-06 end piece + 68 mm hanger (read-only) | Vault model unchanged since the 28 Nov export (KBP-06 16 Nov vs 1 Dec rebuild identical; KB-SKEL values equal; placements identical). End piece SHS150x150x8 x 149.78, 3.475 kg; hanger 08X04-BKA-3 touches (0.000 mm) and is mated (3 mates), no weld modelled. The 5.3 -> 2.7 kg is likely export/import side. Picture in Desk pictures. Work C:\PDM-work\kbp06\ |
+| Hole status A-04 (read-only) | 08X04-PLP-03 (MSW-01) 14 mm. K-beam landing plates 08X04-PLP-02 / -PLP-05 still 11 mm (M10), no grout or anchor kits in LS-08A-04; 9 PLP-05 at z -3940, spacing 500/1000x4/750/750/500, + 3 PLP-02 at the LH end |
 
 Lesson: run Get latest before ANY export too, not just before check-outs. The laptop's P:\ was a day behind James.
 

@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I \"$LOCALAPPDATA/PDM-Desk/desk_notices_hook.py\" app",
+            "command": "python -I -c \"import os,sys,runpy;p=os.path.join(os.environ.get('LOCALAPPDATA',''),'PDM-Desk','desk_notices_hook.py');os.path.isfile(p) or sys.exit(0);sys.argv=[p]+sys.argv[1:];runpy.run_path(p,run_name='__main__')\" app",
             "timeout": 5
           }
         ]
@@ -89,7 +89,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I \"$LOCALAPPDATA/PDM-Desk/desk_notices_hook.py\" app",
+            "command": "python -I -c \"import os,sys,runpy;p=os.path.join(os.environ.get('LOCALAPPDATA',''),'PDM-Desk','desk_notices_hook.py');os.path.isfile(p) or sys.exit(0);sys.argv=[p]+sys.argv[1:];runpy.run_path(p,run_name='__main__')\" app",
             "timeout": 10
           }
         ]

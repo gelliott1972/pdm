@@ -1,5 +1,16 @@
 # SW status
 
+## 6 Dec (sw-laptop): A-04 braces STEP, 08B bracket check, SC10 B and C checked in
+
+| Job (apex-admin brief, Grant's go) | Result |
+| --- | --- |
+| LS-08A-04 plain STEP with the 40x40 braces, for wireframe | Done. Run 1 (1455Z) was on stale P:\ (11 files behind; marked NOT VALID). After Get latest (62 files), run 1502Z: vault latest, pin 2026-12-06T02:17:17Z, Default, RESULT OK. In Transfer `site structuresrom SOLIDWORKS\LS-08A-04 40x40 braces 2026-12-06\`. Braces: 08XXX-BRA-01 x8 (446 x3, 696 x2, 946 x3), 08X04-BRA-01 x1, -02 x6, SHS 40x40x4; M12 bolts at STA level. stepkit is missing on this laptop (LED.txt steel lines blank) |
+| 08BXX-MSW-01 16 mm / 08BXX-MSP-01 slot 40/67 after James's 3 Dec save | Both survived (Boss-Extrude1 16 in all 4 configurations; slot 27 c/c at 53.5 = 40/67). Read-only |
+| SC10 B check-in | 14 new files in the vault 15:12Z (C:\PDM-work\sc10b\STATE.md) |
+| SC10 C straight-run bolts, 10X03-PLP-01 Description, C check-in | Done 15:32-15:34Z (C:\PDM-work\sc10c\STATE.md); pack 13 refreshed. B's pack 12 report still says held (asked apex-admin) |
+
+Lesson: run Get latest before ANY export too, not just before check-outs. The laptop's P:\ was a day behind James.
+
 ## 30 Nov (night): HAND-OVER to sw-laptop (Grant, Desk A45)
 
 SOLIDWORKS jobs move to sw-laptop (DESKTOP-5KOMOHJ). This PC's SW is the backup: no SOLIDWORKS, no check-outs here.

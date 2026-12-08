@@ -691,3 +691,9 @@ Lesson: heights and positions for decisions only from rebuilt SOLIDWORKS or a fr
 - 29 Nov eve: A244 done on copies (kit -17 2A, plate holes Ø14 all configs); anchors-outside was a view mix-up (A-06 kit in memory), reproduced. Paused for Grant.
 - 29 Nov late: A245. B-06 copy anchor mates done (SwMate, 5/5, proofs clean). Vault job prepared (scratch\a245: R1 versions, files.txt 46; C:\PDM-work\grout\a245: lists for A/B/C-06 and kit moves for A/B/C-11 from the vault, identical to the rehearsal; sw\weekend\a245_vault.sh). BLOCKED: pdm SSO expired (Grant to log in). Nothing on P:\ changed.
 - 29 Nov 14:24Z: A245 VAULT DONE. One check-in, 46 files (joint 8.2 on A/B/C-06 and -11, rename to 08XXX-BRA/MSP-01 via Admin's pdm move, B-11 2A brackets and kits, B-06 kit -17, plate holes 14, B-06 anchors mated, end caps). Proofs on vault files clean on all six (scratch\a245, C:\PDM-work\grout\a234\proofs-V-*). STOPPED: no exports until apex-admin's go; James reviews. SOLIDWORKS idle, BelowNormal.
+
+## 7-8 Dec 2026 (sw-laptop)
+- 7 Dec: LS-08B-04 roof module count for led-reports: 114 full + 12 triangles = 126 (matches the June export); pictures in Desk pictures. Done.
+- 7 Dec: the 9 new SC00/SC12 files (LS-00-04, LS-12-01) are in the vault (Grant checked them in 04:55Z); verified unlocked, PartNos right, 0 missing refs.
+- 8 Dec: LS-08A-04 export "LS-08A-04 plain LS-08A-04-2026-12-08 2026-12-08T1554Z", RESULT OK, pin 2026-12-08T15:19:54Z; 14 grout, 84 M12x125, 48 M12x185. Placement vs 29 Nov PASS (only the SFA-5B origin moved 10 mm). Delivered to site structures\from SOLIDWORKS\LS-08A-04 2026-12-08\ and for revit-fiona 2026-12-08\LS-08A-04\.
+- OPEN (Dev): the squared run failed on GNRIC-BRP ("configurations not in the part", TIE-xxx-WELDED<As Machined>), so there's no squared A-04 STEP.

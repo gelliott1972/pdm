@@ -136,6 +136,11 @@ def drop_in(name, key, target, new_root, stage):
     return True
 
 
+def bare_config(c):
+    """A positions file's configuration field without its outer < > (the name itself may end in <As Machined>)."""
+    return c[1:-1] if c.startswith('<') and c.endswith('>') else c
+
+
 def positions(path):
     d = {}
     for l in open(path, encoding='utf-8'):
@@ -228,7 +233,9 @@ def cmd_run(a):
         say('STOPPED: could not read positions'); return 1
     USED.clear()
     for inst, (f, c, _) in positions(os.path.join(rd, 'positions-before.txt')).items():
-        USED.setdefault(os.path.basename(f).upper(), set()).add(c)
+        # positions files write the configuration as <name>; the part's own name is inside (8 Dec: the outer brackets went
+        # into --configs-file, so "<TIE-104-WELDED<As Machined>>" was not found in GNRIC-BRP and the squared A-04 stopped)
+        USED.setdefault(os.path.basename(f).upper(), set()).add(bare_config(c))
 
     t = time.time()
     tubes = tubes_in(model)

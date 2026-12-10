@@ -364,6 +364,30 @@ def cmd_run(a):
     before, after = positions(os.path.join(rd, 'positions-before.txt')), positions(os.path.join(rd, 'positions.txt'))
     moved = [n for n in before if n not in after or any(abs(x - y) > 0.01 for x, y in zip(before[n][2], after[n][2]))]
     say('POSITIONS', len(before), 'before,', len(after), 'after;', len(moved), 'moved or missing', moved[:10])
+    # positions.txt to match the fastener-square STEP (11 Dec, revit-fiona pairs STEP parts with positions.txt by rotation
+    # and position); the model's own placements stay in positions.as-modelled.txt. After the moved check, which compares
+    # the model before and after.
+    if FASTSQ and not FASTSQ[0].startswith('NOT'):
+        t = time.time()
+        pf = os.path.join(rd, 'positions.txt')
+        shutil.copy2(pf, os.path.join(rd, 'positions.as-modelled.txt'))
+        env = dict(os.environ, OPENBLAS_NUM_THREADS='2', OMP_NUM_THREADS='2', MKL_NUM_THREADS='2')
+        try:
+            p = subprocess.run([STEPKIT_PY, '-P', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fastsquare.py'),
+                                os.path.join(rd, a.ls + '_STR.as-modelled.STEP'), os.path.join(rd, a.ls + '_STR.STEP'), '--positions-only',
+                                '--positions-in', pf, '--positions-out', pf], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=900, env=env)
+            out = (p.stdout or '') + (p.stderr or '')
+            if LOG:
+                with open(LOG, 'a', encoding='utf-8') as f:
+                    f.write('$ fastsquare.py --positions-only\n' + out + '(exit %d, %d s)\n' % (p.returncode, time.time() - t))
+            for l in out.splitlines():
+                if l.startswith('POSITIONS\t'):
+                    say('   ', l.strip())
+            if p.returncode != 0:
+                say('PROBLEM positions.txt not matched to the fastener-square STEP (exit %d); see log.txt' % p.returncode); export_ok = False
+        except (OSError, subprocess.TimeoutExpired) as e:
+            say('PROBLEM positions.txt not matched to the fastener-square STEP:', e); export_ok = False
+        times['Positions for the square fasteners'] = time.time() - t
 
     for f in ('_STR', '_LED'):
         s = os.path.join(rd, a.ls + f + '.STEP')
@@ -542,7 +566,7 @@ def write_notes(rd, a, vault, plan, before, moved, good, times):
          '  ' + ', '.join(x[0] for x in plan),
         ] + (['  Plain-extrude parts squared with every body counted: ' + ', '.join(sorted(PLAIN_SHAPE))] if PLAIN_SHAPE else []) + ["  " + n for n in a.note] + [
          'Positions: %d active components; %d moved while squaring or exporting.' % (len(before), len(moved)),
-         'Fasteners: every bolt, nut, washer and anchor in %s_STR.STEP is turned about its own axis so its hex flats are square to the axes (positions and bolt axes unchanged; positions.txt keeps the turns as modelled; the STEP as exported is %s_STR.as-modelled.STEP). ' % (a.ls, a.ls) + ' '.join(FASTSQ),
+         'Fasteners: every bolt, nut, washer and anchor in %s_STR.STEP is turned about its own axis so its hex flats are square to the axes (positions and bolt axes unchanged; positions.txt matches this STEP; the model as exported is in %s_STR.as-modelled.STEP and positions.as-modelled.txt). ' % (a.ls, a.ls) + ' '.join(FASTSQ),
          "Subassemblies whose instances differ inside (the STEP shows each with its first instance's inside; details in flexcheck.txt): " + (FLEX[0] if FLEX else 'not checked'),
          "positions.txt columns: COMP, instance, file, <configuration>, transform, PartNo (last; from Document Manager: the configuration's, else its parent configuration's, else the file's, else blank).",
          '',

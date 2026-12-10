@@ -12,7 +12,11 @@ of its own X/Y/Z) and the side-face angle about it (planar faces parallel to the
 none, so one of its own axes is squared instead). Each occurrence is turned by the smallest angle that puts a flat face
 (or, for a washer, an own axis) square to one of its parent's axes.
 
-  <stepkit python> -P fastsquare.py <in _STR.STEP> <out .STEP> [--check]
+  <stepkit python> -P fastsquare.py <in _STR.STEP> <out .STEP> [--check] [--positions-in <run positions.txt> --positions-out <file>]
+--positions-in/-out (11 Dec, for revit-fiona, which pairs STEP parts with positions.txt by rotation and position): writes
+positions.txt with every changed instance's rotation and translation taken from the fixed STEP (exporter's format; other
+lines unchanged) and checks it (1e-3, 1 mm); README.txt and fasteners.csv next to the input are copied to the output folder.
+--positions-only: <out .STEP> is already fixed; only the positions step runs (positions-in and -out may be the same file).
 --check: re-reads both files with OCC and compares every occurrence: fasteners keep their origin and bolt axis
 (0.01 mm, 0.01 deg), every other occurrence is unchanged, and it reports how square the flats are to the top's axes
 before and after. Exit: 0 written (and checked, if asked), 1 the check failed, 2 bad input.
@@ -284,13 +288,80 @@ def check(in_file, out_file, say=print):
     return ok
 
 
+def _num(v, nd):
+    s = ('%.' + str(nd) + 'f') % round(v, nd)
+    s = s.rstrip('0').rstrip('.') if '.' in s else s
+    return '0' if s in ('-0', '') else s
+
+
+def rewrite_positions(in_step, out_step, pos_in, pos_out, say=print):
+    """positions.txt to match the fixed STEP (revit-fiona pairs STEP parts with positions.txt by rotation and position):
+    every instance whose placement changed (a fastener turned about its own axis, a bolt kit and the parts in it) gets
+    its rotation and translation from the fixed STEP, in the exporter's format; every other line is kept as it is.
+    Instances are matched to the ORIGINAL STEP with stepkit (exact there), then paired with the fixed STEP by tree position."""
+    import os
+    from stepkit import occ
+    from stepkit.runs import Run
+    from stepkit.model import Screen
+    s = Screen(Run(os.path.dirname(os.path.abspath(pos_in))), step=in_step)
+    if s.unmatched_step or s.unmatched_pos:
+        say('POSITIONS\tnote: %d STEP parts and %d positions parts unmatched (left as they are)' % (len(s.unmatched_step), len(s.unmatched_pos)))
+    b, db, _ = occ.read_tree(out_step)
+    A, B = list(s.root.walk()), list(b.walk())
+    if [n.names for n in A] != [n.names for n in B]:
+        raise RuntimeError('the two STEP trees differ')
+    new = {}
+    for x, y in zip(A, B):
+        if not x.inst:
+            continue
+        Rx, tx = occ.trsf_to_rows(x.trsf); Ry, ty = occ.trsf_to_rows(y.trsf)
+        if max(abs(tx[i] - ty[i]) for i in range(3)) < 1e-6 and max(abs(Rx[i][j] - Ry[i][j]) for i in range(3) for j in range(3)) < 1e-9:
+            continue
+        m = [Ry[i][j] for j in range(3) for i in range(3)]          # the exporter's order: m[3j+i] = R[i][j]
+        new[x.inst] = ' '.join(_num(v, 5) for v in m) + ' | ' + ' '.join(_num(v, 3) for v in ty)
+    raw = open(pos_in, encoding='utf-8', newline='').read()
+    nl = '\r\n' if '\r\n' in raw else '\n'
+    out, n = [], 0
+    for line in raw.split(nl):
+        f = line.split('\t')
+        if len(f) >= 5 and f[0] == 'COMP' and f[1] in new:
+            f[4] = new[f[1]]; line = '\t'.join(f); n += 1
+        out.append(line)
+    open(pos_out, 'w', encoding='utf-8', newline='').write(nl.join(out))
+    # check: every changed instance now matches the fixed STEP within revit-fiona's limits (1e-3 rotation, 1 mm)
+    from stepkit.runs import read_positions
+    P = {p['path']: p for p in read_positions(pos_out)}
+    worst_r = worst_t = 0.0
+    for y, x in zip(B, A):
+        if not x.inst or x.inst not in P:
+            continue
+        Ry, ty = occ.trsf_to_rows(y.trsf); p = P[x.inst]
+        worst_r = max(worst_r, max(abs(Ry[i][j] - p['R'][i][j]) for i in range(3) for j in range(3)))
+        worst_t = max(worst_t, max(abs(ty[i] - p['t'][i]) for i in range(3)))
+    ok = worst_r <= 1e-3 and worst_t <= 1.0
+    say('POSITIONS\t%s\t%d lines rewritten; every matched instance against the fixed STEP: rotation within %.1e, position within %.3f mm'
+        % ('OK' if ok else 'FAILED', n, worst_r, worst_t))
+    return ok
+
+
 def main(a):
     if len(a) < 2:
         print(__doc__); return 2
-    square(a[0], a[1])
+    import os, shutil
+    opt = lambda k: a[a.index(k) + 1] if k in a else None
+    if '--positions-only' not in a:        # --positions-only: <out .STEP> is already the fixed STEP; only rewrite positions
+        square(a[0], a[1])
+    ok = True
     if '--check' in a:
-        return 0 if check(a[0], a[1]) else 1
-    return 0
+        ok = check(a[0], a[1])
+    if opt('--positions-in') and opt('--positions-out'):
+        ok = rewrite_positions(a[0], a[1], opt('--positions-in'), opt('--positions-out')) and ok
+        src, dst = os.path.dirname(os.path.abspath(opt('--positions-in'))), os.path.dirname(os.path.abspath(opt('--positions-out')))
+        if src != dst:
+            for fn in ('README.txt', 'fasteners.csv'):
+                if os.path.exists(os.path.join(src, fn)) and not os.path.exists(os.path.join(dst, fn)):
+                    shutil.copy2(os.path.join(src, fn), os.path.join(dst, fn)); print('COPIED\t' + fn)
+    return 0 if ok else 1
 
 
 if __name__ == '__main__':

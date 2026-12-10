@@ -53,7 +53,18 @@ CACHE = os.path.join(SESTP, 'cache')
 RUNS = os.path.join(SESTP, 'runs')
 MAC = os.path.join(PDM, r'tools\sw-macros\bin')
 SWCMD = os.path.join(PDM, r'tools\SwCmd\bin\SwCmd.exe')
-STEPKIT_PY = r'C:\Users\grant\AppData\Local\Programs\Python\Python312\python.exe'   # has OCP (in its user site-packages)
+def _stepkit_py():
+    """The Python with OCP for plain_steel.py and fastsquare.py (11 Dec: on the sw-laptop it is under C:\\Users\\admin):
+    env var STEPKIT_PY if set, else %LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe, else Grant's PC's path."""
+    if os.environ.get('STEPKIT_PY'):
+        return os.environ['STEPKIT_PY']
+    local = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Python', 'Python312', 'python.exe')
+    if os.environ.get('LOCALAPPDATA') and os.path.exists(local):
+        return local
+    return r'C:\Users\grant\AppData\Local\Programs\Python\Python312\python.exe'
+
+
+STEPKIT_PY = _stepkit_py()   # has OCP (in its user site-packages)
 LOG = None
 
 

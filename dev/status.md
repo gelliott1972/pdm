@@ -1,6 +1,6 @@
 # Dev status
 
-Updated 9 Dec 2026 (closing while idle).
+Updated 11 Dec 2026.
 
 ## Where I am, 30 Nov
 
@@ -8,6 +8,8 @@ Updated 9 Dec 2026 (closing while idle).
 | --- | --- |
 | Exporter stream 1 test copies (A181 job 2): SwSestp2.exe, tools\sestp2\sestp2.py | Built and committed. 96f0ffd (30 Nov): --plain skips the per-body steel sweep; TIME lines per stage; plain_steel.py fills the steel side and END STEEL from the STEP with stepkit (byte-identical _LED.txt on copies of A-06 2118Z and B-04 2254Z) |
 | A-06 plain speed test | Waits for Grant's go and a gate slot (lock held as sw). The command and the comparison are in my message to Admin of 30 Nov |
+| Fasteners square in the Revit STEP (Grant 11 Dec, for Fiona) | Done: fastsquare.py (da77ef9, 099a56e, e02f7fb, pushed to e02f7fb by Admin). Frame mode is the default; it rewrites the STR STEP and positions.txt; sestp2 runs it. A-04 regenerated in scratch\fastsquare. B-04/C-04: run the command when they land (Admin has it) |
+| Open, not urgent (Admin 11 Dec): 8 B-04 parts come into Revit as surface meshes, not solids (08B04-KBP-01/-02/-04/-05, 08B04-BRW-01 TIE-145-ENDCAP x4), plain and squared | To look at: are those bodies closed solids in the STEP (sewing/healing, or the source geometry)? |
 | sestp2 squared run stopped on A-04 / GNRIC-BRP (8 Dec, laptop) | Fixed, 68b7fc8: configurations passed without the positions file's outer < >. The laptop re-runs the squared A-04 (Admin) |
 | PDM: admin CLI counts Grant's page check-outs as its own (1 Dec, GNRIC-PLP set read-only by a CLI get) | Done, 4a2db39, pushed; `pdm selftest` 8/8; App publishes when Grant OKs a version |
 | flexcheck (A199) | Done, d30911e: fasteners turned only about their bolt axis = info; moves only B-11 -19/-20 |

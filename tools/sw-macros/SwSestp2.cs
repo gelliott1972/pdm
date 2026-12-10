@@ -343,14 +343,25 @@ static class SwSestp2
         {
             doc.ShowConfiguration2(cfgs[ci]); doc.ForceRebuild3(false);
             Settle(doc, madeNames, bodiesBefore[cfgs[ci]]);
-            int bodyNo = 0;
-            foreach (Body2 b in (object[])((PartDoc)doc).GetBodies2((int)swBodyType_e.swSolidBody, true) ?? new object[0])
+            // The bodies are read again after every Delete Face (11 Dec, 08C04-KBP-06: the body list read once went stale after
+            // the first feature rebuilt the part, and the last SHS body gave no faces, so it was skipped and 8 corner faces were
+            // left). Each body is tried once, by name.
+            var tried = new HashSet<string>();
+            for (int guard = 0; guard < 500; guard++)
             {
-                bodyNo++;
-                if (!Squarable(b)) continue;
-                var picks = ((object[])b.GetFaces() ?? new object[0]).Cast<Face2>().Where(f => Corner(f) == 2).ToList();
-                if (picks.Count == 0) continue;
+                var all = (object[])((PartDoc)doc).GetBodies2((int)swBodyType_e.swSolidBody, true) ?? new object[0];
+                Body2 b = null; List<Face2> picks = null; int bodyNo = 0;
+                for (int bi = 0; bi < all.Length; bi++)
+                {
+                    var c = (Body2)all[bi];
+                    if (tried.Contains(c.Name) || !Squarable(c)) continue;
+                    var p = ((object[])c.GetFaces() ?? new object[0]).Cast<Face2>().Where(f => Corner(f) == 2).ToList();
+                    if (p.Count == 0) continue;
+                    b = c; picks = p; bodyNo = bi + 1; break;
+                }
+                if (b == null) break;
                 string bname = b.Name;
+                tried.Add(bname);
                 doc.ClearSelection2(true);
                 // the Delete Face features there before, so the new one is found wherever it lands in the tree (25 Nov:
                 // 08X11-DBW-01 had a feature after it, so "the last feature" was not the new one)

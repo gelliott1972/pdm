@@ -7,6 +7,10 @@ not changed; this runs SwSestp2.exe, only in the agreed SOLIDWORKS test slot unt
   - 30 Nov (Admin, export-speed review): --plain also skips the exporter's per-body steel sweep; plain_steel.py then
     fills the AXES line's steel side and END STEEL in _LED.txt from the STEP with stepkit (stepkit's Python, BLAS
     threads 2), in the exporter's wording. The exporter's TIME lines (each stage's seconds) go to log.txt and the console.
+  - 11 Dec (Grant, for Fiona's Revit dimensions): fastsquare.py turns every fastener in the STR STEP about its own bolt
+    axis so its hex flats are square to the axes (bolt kits about their bolt line too); origins and bolt axes unchanged,
+    checked with OCC. The STEP as exported stays as <LS>_STR.as-modelled.STEP. A failure keeps the exported STEP and
+    makes the Result PROBLEMS.
   - the squaring time limit counts only the configurations squared.
   - positions.txt gets PartNo as its last column (A177/A179, Admin 29 Nov), read with Document Manager from the sandbox
     model after the export: the configuration's PartNo, else its parent configuration's (a derived <As Welded>), else the
@@ -318,6 +322,36 @@ def cmd_run(a):
             say('PLAIN STEEL not filled:', e)
         times['Steel side and END STEEL (stepkit)'] = time.time() - t
 
+    # Fasteners square (Grant 11 Dec, for Fiona's Revit dimensions): every bolt, nut, washer and anchor in the STR STEP is
+    # turned about its own bolt axis until its hex flats are square to the axes (fastsquare.py; origins and bolt axes
+    # unchanged, checked). The STEP as exported is kept as <LS>_STR.as-modelled.STEP.
+    t = time.time()
+    FASTSQ[:] = []
+    stp = os.path.join(rd, a.ls + '_STR.STEP'); orig = os.path.join(rd, a.ls + '_STR.as-modelled.STEP')
+    if os.path.exists(stp):
+        try:
+            os.replace(stp, orig)
+            env = dict(os.environ, OPENBLAS_NUM_THREADS='2', OMP_NUM_THREADS='2', MKL_NUM_THREADS='2')
+            p = subprocess.run([STEPKIT_PY, '-P', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fastsquare.py'), orig, stp, '--check'],
+                               capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=900, env=env)
+            out = (p.stdout or '') + (p.stderr or '')
+            if LOG:
+                with open(LOG, 'a', encoding='utf-8') as f:
+                    f.write('$ fastsquare.py\n' + out + '(exit %d, %d s)\n' % (p.returncode, time.time() - t))
+            for l in out.splitlines():
+                if l.startswith(('FASTSQUARE\t', 'CHECK\t')) and 'per fastener' not in l:
+                    say('   ', l.strip())
+            FASTSQ[:] = [l.split('\t', 1)[1].replace('\t', ': ') + '.' for l in out.splitlines() if l.startswith('CHECK\t')]
+            if p.returncode != 0 or not os.path.exists(stp):
+                say('PROBLEM fasteners not squared (exit %d); the STR STEP is the one as exported' % p.returncode)
+                if os.path.exists(stp): os.remove(stp)
+                os.replace(orig, stp); FASTSQ[:] = ['NOT squared: see log.txt']; export_ok = False
+        except (OSError, subprocess.TimeoutExpired) as e:
+            say('PROBLEM fasteners not squared:', e)
+            if not os.path.exists(stp) and os.path.exists(orig): os.replace(orig, stp)
+            FASTSQ[:] = ['NOT squared: %s' % e]; export_ok = False
+    times['Fasteners square (fastsquare)'] = time.time() - t
+
     t = time.time()
     pn = add_partnos(os.path.join(rd, 'positions.txt'), model)
     times['PartNos (Document Manager)'] = time.time() - t
@@ -406,6 +440,7 @@ SQUARE_LIMIT, SQUARE_LIMIT_MANY = 1800, 4500
 
 PLAIN_SHAPE = set()
 FLEX = []   # flexcheck's summary line for the notes
+FASTSQ = []   # fastsquare's check lines for the notes
 USED = {}   # part file name (upper case) -> the configurations of it this screen uses (positions-before.txt)
 
 
@@ -507,6 +542,7 @@ def write_notes(rd, a, vault, plan, before, moved, good, times):
          '  ' + ', '.join(x[0] for x in plan),
         ] + (['  Plain-extrude parts squared with every body counted: ' + ', '.join(sorted(PLAIN_SHAPE))] if PLAIN_SHAPE else []) + ["  " + n for n in a.note] + [
          'Positions: %d active components; %d moved while squaring or exporting.' % (len(before), len(moved)),
+         'Fasteners: every bolt, nut, washer and anchor in %s_STR.STEP is turned about its own axis so its hex flats are square to the axes (positions and bolt axes unchanged; positions.txt keeps the turns as modelled; the STEP as exported is %s_STR.as-modelled.STEP). ' % (a.ls, a.ls) + ' '.join(FASTSQ),
          "Subassemblies whose instances differ inside (the STEP shows each with its first instance's inside; details in flexcheck.txt): " + (FLEX[0] if FLEX else 'not checked'),
          "positions.txt columns: COMP, instance, file, <configuration>, transform, PartNo (last; from Document Manager: the configuration's, else its parent configuration's, else the file's, else blank).",
          '',

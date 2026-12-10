@@ -12,10 +12,12 @@ of its own X/Y/Z) and the side-face angle about it (planar faces parallel to the
 none, so one of its own axes is squared instead). Each occurrence is turned by the smallest angle that puts a flat face
 (or, for a washer, an own axis) square to one of its parent's axes.
 
-  <stepkit python> -P fastsquare.py <in _STR.STEP> <out .STEP> [--check] [--positions-in <run positions.txt> --positions-out <file>]
+  <stepkit python> -P fastsquare.py <in _STR.STEP> <out .STEP> [--mode frame|flats] [--check] [--positions-in <run positions.txt> --positions-out <file>]
 --positions-in/-out (11 Dec, for revit-fiona, which pairs STEP parts with positions.txt by rotation and position): writes
 positions.txt with every changed instance's rotation and translation taken from the fixed STEP (exporter's format; other
 lines unchanged) and checks it (1e-3, 1 mm); README.txt and fasteners.csv next to the input are copied to the output folder.
+--mode: frame (default, 11 Dec for Revit's families: each part's own axes square to its parent, a hex may show a corner)
+or flats (a hex flat square, the part frame then at 30/60 degrees). The check measures whichever is chosen.
 --positions-only: <out .STEP> is already fixed; only the positions step runs (positions-in and -out may be the same file).
 --check: re-reads both files with OCC and compares every occurrence: fasteners keep their origin and bolt axis
 (0.01 mm, 0.01 deg), every other occurrence is unchanged, and it reports how square the flats are to the top's axes
@@ -66,6 +68,18 @@ def rot(v, k, ang):
     return [v[i] * c + kxv[i] * s + k[i] * kd * (1 - c) for i in range(3)]
 
 
+# 'frame' (default since 11 Dec, revit-fiona: Revit's bolt and nut families take their reference planes from the part
+# frame): each fastener's own axes are squared onto its parent's (mod 90), so a hex may show a corner. 'flats': a hex flat
+# is squared instead (mod 60), so the part frame may sit at 30 or 60 degrees.
+MODE = 'frame'
+
+
+def geometry(step_file):
+    """fastener_geometry, with the flat angle replaced by the part frame (0 deg, mod 90) in 'frame' mode."""
+    g = fastener_geometry(step_file)
+    return {k: (v if v is None or MODE == 'flats' else (v[0], 0.0, 90.0)) for k, v in g.items()}
+
+
 def fastener_geometry(step_file):
     """{product name: (bolt axis index, flat angle in degrees from the next own axis toward the one after, period)}"""
     from stepkit import occ
@@ -100,7 +114,7 @@ def fastener_geometry(step_file):
 
 def square(in_file, out_file, say=print):
     t0 = time.time()
-    geo = fastener_geometry(in_file)
+    geo = geometry(in_file)
     text = open(in_file, encoding='utf-8', errors='surrogateescape', newline='').read()
     ents, data_end = parse(text)
     head = lambda i: ents[i].lstrip().split('(', 1)[0].strip()
@@ -248,7 +262,7 @@ def check(in_file, out_file, say=print):
     """Both files read with OCC: every occurrence paired by tree position; fasteners keep origin and bolt axis, others are
     unchanged; how square each fastener's flats are to the top's axes, before and after."""
     from stepkit import occ
-    geo = fastener_geometry(in_file)
+    geo = geometry(in_file)
     a, da, _ = occ.read_tree(in_file); b, db, _ = occ.read_tree(out_file)
     A, B = list(a.walk()), list(b.walk())
     if [n.names for n in A] != [n.names for n in B]:
@@ -283,8 +297,9 @@ def check(in_file, out_file, say=print):
         return '%d fasteners, %d within 0.1 deg of square to the top axes, worst %.2f deg' % (len(xs), sum(1 for x in xs if x <= 0.1), max(xs) if xs else 0)
     say('CHECK\t%s\tfastener origins moved at most %.4f mm, bolt axes turned at most %.4f deg; other occurrences changed at most %.2g'
         % ('OK' if ok else 'FAILED', worst_move, worst_axis, worst_other))
-    say('CHECK\tflats before: ' + summ(sq['before']))
-    say('CHECK\tflats after:  ' + summ(sq['after']))
+    what = 'part frames' if MODE == 'frame' else 'hex flats'
+    say('CHECK\t%s before: ' % what + summ(sq['before']))
+    say('CHECK\t%s after:  ' % what + summ(sq['after']))
     return ok
 
 
@@ -350,6 +365,11 @@ def main(a):
     import os, shutil
     opt = lambda k: a[a.index(k) + 1] if k in a else None
     if '--positions-only' not in a:        # --positions-only: <out .STEP> is already the fixed STEP; only rewrite positions
+        global MODE
+        if '--mode' in a:
+            MODE = opt('--mode')
+            if MODE not in ('frame', 'flats'):
+                print('--mode frame|flats'); return 2
         square(a[0], a[1])
     ok = True
     if '--check' in a:

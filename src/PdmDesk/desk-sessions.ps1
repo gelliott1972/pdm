@@ -27,6 +27,7 @@ $DeskSessions = [ordered]@{
     'led-reports'     = @{ title = 'LEDreports';   folder = 'C:\code\apex\led\reports';  args = "-n led-reports" }
     'led-hw'          = @{ title = 'LED hw';       folder = 'C:\code\apex\led\led-hw';   args = "-n led-hw" }
     'site-structures' = @{ title = 'SiteStruct';   folder = 'C:\code\apex\site-structures'; args = "-n site-structures" }
+    'air'             = @{ title = 'AIR';          folder = 'C:\code\air';              args = "--model fable -n air" }
     # oversight is started by hand today without -n, so "is it open" can't see it by name: while any claude.exe runs
     # with no -n at all, the launcher won't open oversight (it might be a duplicate). Once it runs with -n, this is moot.
     'oversight'       = @{ title = 'Oversight';    folder = 'C:\code\apex\oversight';    args = "-n oversight"; unnamedGuard = $true }

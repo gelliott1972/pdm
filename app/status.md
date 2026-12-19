@@ -177,3 +177,10 @@ Other things the laptop session should know:
 
 - Done: the launcher covers every session except admin and apex-admin, and starts at logon (Startup shortcut). Kevin's portal is checked every 15 min. desk-send tells the truth about whether a launch will happen. The Desk list shows Running and Sleeping. Commits 3af24c5 and 0f7c08f were pushed by Admin. Details are in app/desk.md, "Session launcher".
 - Next: nothing open. Watch launcher.log for problems as the other sessions start closing themselves. The background-run hybrid stays out unless it's decided on the Desk.
+
+## 19 Dec: sessions added to the launcher
+
+- led-hw (544f3b5, 15 Dec) and air (c618c22, 19 Dec) are in the launcher table and the Desk's session groups; both live.
+- To add a session: a line in `src\PdmDesk\desk-sessions.ps1`, copy it to `%LOCALAPPDATA%\PDM-Desk`, add it to `sessionGroups` in the live `settings.json`, then restart the Desk and the launcher (both read these only at start). `scratch\desk-restart-when-idle.ps1` restarts both once the PC has been idle 3 minutes.
+- sandbox1 and ddk stay out of the table (Grant's own windows), so the launcher's "table differs" line at start is expected.
+- Next: nothing open. Not seen yet: the launcher opening air.

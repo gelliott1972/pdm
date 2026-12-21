@@ -28,6 +28,9 @@ $DeskSessions = [ordered]@{
     'led-hw'          = @{ title = 'LED hw';       folder = 'C:\code\apex\led\led-hw';   args = "-n led-hw" }
     'site-structures' = @{ title = 'SiteStruct';   folder = 'C:\code\apex\site-structures'; args = "-n site-structures" }
     'air'             = @{ title = 'AIR';          folder = 'C:\code\air';              args = "--model fable -n air" }
+    # revsim-editor (A474): Grant may start it by hand without -n, so like oversight it isn't opened while an unnamed
+    # Claude Code runs (it might be that copy: a second one would continue the same conversation).
+    'revsim-editor'   = @{ title = 'RevSim edit';  folder = 'C:\code\sysdev\joint-tool\revsim-editor'; args = "-n revsim-editor"; unnamedGuard = $true }
     # oversight is started by hand today without -n, so "is it open" can't see it by name: while any claude.exe runs
     # with no -n at all, the launcher won't open oversight (it might be a duplicate). Once it runs with -n, this is moot.
     'oversight'       = @{ title = 'Oversight';    folder = 'C:\code\apex\oversight';    args = "-n oversight"; unnamedGuard = $true }
@@ -37,7 +40,9 @@ $DeskSessions = [ordered]@{
 function Get-UnnamedClaude($From) {
     if ($null -eq $From) { $From = Get-CimInstance Win32_Process -Filter "Name = 'claude.exe'" }
     # Only the command-line Claude Code (claude --continue ...), not the Claude desktop app, whose processes are also claude.exe.
-    return ,@($From | Where-Object { $_.CommandLine -notmatch '(^|\s)-n\s' -and $_.CommandLine -notmatch 'AnthropicClaude|--type=' -and $_.CommandLine -match '--continue|--dangerously|--resume' })
+    # (21 Dec: the desktop app now runs from WindowsApps, a hand start may use --allow-dangerously-skip-permissions,
+    # and Claude Code's helper processes such as "rg --ant-search-server" are also claude.exe.)
+    return ,@($From | Where-Object { $_.CommandLine -notmatch '(^|\s)-n\s' -and $_.CommandLine -notmatch 'AnthropicClaude|WindowsApps|--type=' -and $_.CommandLine -match '^"?([^"]*\\)?claude(\.exe)?"?(\s|$)' })
 }
 
 # The data folder: dataFolder in settings.json beside these scripts, else C:\code\pdm\desk.

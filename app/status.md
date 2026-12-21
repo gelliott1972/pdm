@@ -184,3 +184,5 @@ Other things the laptop session should know:
 - To add a session: a line in `src\PdmDesk\desk-sessions.ps1`, copy it to `%LOCALAPPDATA%\PDM-Desk`, add it to `sessionGroups` in the live `settings.json`, then restart the Desk and the launcher (both read these only at start). `scratch\desk-restart-when-idle.ps1` restarts both once the PC has been idle 3 minutes.
 - sandbox1 and ddk stay out of the table (Grant's own windows), so the launcher's "table differs" line at start is expected.
 - Next: nothing open. Not seen yet: the launcher opening air.
+- 21 Dec: revsim-editor added (5231101), with the hand-start guard (the unnamed-copy check was also fixed for the desktop app under WindowsApps and for hand starts with --allow-dangerously-skip-permissions). It went live at 09:12Z through `scratch\desk-restart-when-idle.ps1 -Minutes 600 -Out <file>`, which waits for an idle PC, restarts both, and leaves app a message with the result.
+- Open question to Admin: start-sessions.ps1 marks air and sys-dev always-on; the launcher still covers air as on-demand and doesn't list sys-dev.

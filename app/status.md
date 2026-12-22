@@ -186,3 +186,4 @@ Other things the laptop session should know:
 - Next: nothing open. Not seen yet: the launcher opening air.
 - 21 Dec: revsim-editor added (5231101), with the hand-start guard (the unnamed-copy check was also fixed for the desktop app under WindowsApps and for hand starts with --allow-dangerously-skip-permissions). It went live at 09:12Z through `scratch\desk-restart-when-idle.ps1 -Minutes 600 -Out <file>`, which waits for an idle PC, restarts both, and leaves app a message with the result.
 - Open question to Admin: start-sessions.ps1 marks air and sys-dev always-on; the launcher still covers air as on-demand and doesn't list sys-dev.
+- 22 Dec: led-fix added (2e87d88), LED group after led-hw, hand-start guard; live 01:03Z.

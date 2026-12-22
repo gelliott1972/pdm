@@ -26,6 +26,7 @@ $DeskSessions = [ordered]@{
     'led'             = @{ title = 'LED';          folder = 'C:\code\apex\led';          args = "-n led" }
     'led-reports'     = @{ title = 'LEDreports';   folder = 'C:\code\apex\led\reports';  args = "-n led-reports" }
     'led-hw'          = @{ title = 'LED hw';       folder = 'C:\code\apex\led\led-hw';   args = "-n led-hw" }
+    'led-fix'         = @{ title = 'LED fix';      folder = 'C:\code\apex\led\led-fix'; args = "-n led-fix"; unnamedGuard = $true }  # Grant may start it by hand without -n (22 Dec)
     'site-structures' = @{ title = 'SiteStruct';   folder = 'C:\code\apex\site-structures'; args = "-n site-structures" }
     'air'             = @{ title = 'AIR';          folder = 'C:\code\air';              args = "--model fable -n air" }
     # revsim-editor (A474): Grant may start it by hand without -n, so like oversight it isn't opened while an unnamed

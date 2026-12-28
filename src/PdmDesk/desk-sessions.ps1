@@ -32,6 +32,7 @@ $DeskSessions = [ordered]@{
     # revsim-editor (A474): Grant may start it by hand without -n, so like oversight it isn't opened while an unnamed
     # Claude Code runs (it might be that copy: a second one would continue the same conversation).
     'revsim-editor'   = @{ title = 'RevSim edit';  folder = 'C:\code\sysdev\joint-tool\revsim-editor'; args = "-n revsim-editor"; unnamedGuard = $true }
+    'jt2'             = @{ title = 'JT2';          folder = 'C:\code\sysreview';        args = "-n jt2"; unnamedGuard = $true }  # joint tool v2; always-on in start-sessions; first copy started by hand without -n (28 Dec)
     # oversight is started by hand today without -n, so "is it open" can't see it by name: while any claude.exe runs
     # with no -n at all, the launcher won't open oversight (it might be a duplicate). Once it runs with -n, this is moot.
     'oversight'       = @{ title = 'Oversight';    folder = 'C:\code\apex\oversight';    args = "-n oversight"; unnamedGuard = $true }

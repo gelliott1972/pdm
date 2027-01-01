@@ -309,7 +309,7 @@ def cmd_run(a):
     times['Square / drop in'] = time.time() - t
 
     t = time.time()
-    rc, _ = run([os.path.join(MAC, 'SwSestp2.exe'), 'export', top, a.config, rd, a.ls] + (['--plain'] if a.plain else []) + (['--full-check'] if a.full_check else []), timeout=3600)
+    rc, _ = run([os.path.join(MAC, 'SwSestp2.exe'), 'export', top, a.config, rd, a.ls] + (['--plain'] if a.plain else []) + (['--full-check'] if a.full_check else []) + (['--triangles-led'] if a.triangles_led else []), timeout=3600)
     times['Export (open, 2 STEPs, checks)'] = time.time() - t
     export_ok = rc == 0
 
@@ -569,7 +569,7 @@ def write_notes(rd, a, vault, plan, before, moved, good, times):
          'Two STEP files (AP203) from the same top assembly, %s (configuration %s), in the same axes, so they overlay:' % (a.top, a.config),
          ('  %s_STR.STEP   the structure as modelled (corners not squared: for analysis, not for the Revit import)' % a.ls) if plain else
          ('  %s_STR.STEP   the structure, every tube and angle corner square (Revit SHAPE ONLY: not for mass or weight)' % a.ls),
-         '  %s_LED.STEP   the DL_APEX tiles, as in the vault (not squared)' % a.ls,
+         '  %s_LED.STEP   the DL_APEX tiles%s, as in the vault (not squared)' % (a.ls, ' and the 250x250 triangle LED panels (--triangles-led)' if getattr(a, 'triangles_led', False) else ''),
          'Source: ' + vault,
          'Sandbox only: nothing checked out, nothing written to P:\\ or the vault.',
          '',
@@ -597,6 +597,7 @@ def main():
     r.add_argument('--plain-shape', default='', help='parts (names, comma-separated) that are tubes or angles drawn as plain extrudes: squared with every body counted')
     r.add_argument('--note', action='append', default=[], help='a line for the notes file (repeatable)')
     r.add_argument('--keep-model', action='store_true', help='keep the sandbox model after a good run (it is always kept after a bad one)')
+    r.add_argument('--triangles-led', action='store_true', help='the 250x250 triangle LED panels go to the LED STEP with the DL_APEX tiles, not the STR (Grant 1 Jan 2027, LS-08B-04; the LED report stays on DL_APEX)')
     r.add_argument('--full-check', action='store_true', help='END STEEL also cut every body the old way, to compare (test slot)')
     s = sp.add_parser('seed'); s.add_argument('--from', required=True); s.add_argument('--index', required=True); s.add_argument('--parts', required=True)
     t = sp.add_parser('tubes'); t.add_argument('folder')

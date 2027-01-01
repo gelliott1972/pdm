@@ -22,6 +22,7 @@
 //   xforms <asm> <config> <out.txt>        read-only: every active component and its position in the top
 //   export <asm> <config> <outDir> <name>  read-only: <name>_STR.STEP (everything except the DL_APEX tiles) and
 //                                          <name>_LED.STEP (the DL_APEX tiles only), both from the same top so they overlay,
+//                                          (--triangles-led: the 250x250 triangle LED panels go with the tiles; 1 Jan 2027)
 //                                          plus <name>_LED.txt (the tiles' envelope and the LED face) and the positions file
 // Corner faces (new rule): in a body made by a Structural Member feature, a cylindrical face of radius 20 mm or less with
 // two straight edges, each 20 mm or longer and along the axis, a quarter turn apart (a tube corner or an angle's root
@@ -436,9 +437,19 @@ static class SwSestp2
 
     static bool IsTile(Component2 k) { return Path.GetFileName(k.GetPathName() ?? "").StartsWith("DL_APEX", StringComparison.OrdinalIgnoreCase); }
 
+    // export --triangles-led (1 Jan 2027, Grant, Desk A49, LS-08B-04): the 250x250 triangular LED panels at the corners of the
+    // roof LED panels (P:\APEX\PANELS\250x250_TRIANGLE_PANEL.SLDPRT, inside the SC0804 roof SKU assemblies with the DL_APEX
+    // tiles) go to the LED file, not the structure file. Only for the STR/LED split and the steel list: the LED report
+    // (TILES, LED CORNER, ENVELOPE, LED FACE, AXES, END STEEL) stays on the DL_APEX tiles. Off by default, so screens
+    // exported without it (shaft A: a separate question for Grant) come out as before.
+    static bool trianglesLed = false;
+    const string TrianglePanel = "250x250_TRIANGLE_PANEL.SLDPRT";
+    static bool IsTriangle(Component2 k) { return trianglesLed && string.Equals(Path.GetFileName(k.GetPathName() ?? ""), TrianglePanel, StringComparison.OrdinalIgnoreCase); }
+    static bool IsLedPart(Component2 k) { return IsTile(k) || IsTriangle(k); }
+
     static bool HasTile(Component2 k)
     {
-        if (IsTile(k)) return true;
+        if (IsLedPart(k)) return true;
         foreach (Component2 c in (object[])k.GetChildren() ?? new object[0])
             if (c.GetSuppression2() != (int)swComponentSuppressionState_e.swComponentSuppressed && HasTile(c)) return true;
         return false;
@@ -450,7 +461,7 @@ static class SwSestp2
         foreach (Component2 c in (object[])parent.GetChildren() ?? new object[0])
         {
             if (c.GetSuppression2() == (int)swComponentSuppressionState_e.swComponentSuppressed) continue;
-            if (IsTile(c)) continue;
+            if (IsLedPart(c)) continue;
             if (HasTile(c)) NonTileRoots(c, outList); else outList.Add(c);
         }
     }
@@ -521,7 +532,7 @@ static class SwSestp2
 
     static void Leaves(Component2 k, List<Component2> outList)
     {
-        if (k.GetSuppression2() == (int)swComponentSuppressionState_e.swComponentSuppressed || IsTile(k)) return;
+        if (k.GetSuppression2() == (int)swComponentSuppressionState_e.swComponentSuppressed || IsLedPart(k)) return;
         var ch = (object[])k.GetChildren() ?? new object[0];
         if (ch.Length == 0) outList.Add(k); else foreach (Component2 c in ch) Leaves(c, outList);
     }
@@ -777,8 +788,11 @@ static class SwSestp2
 
             // structure: hide the tiles
             Console.WriteLine("HIDDEN FOR STR\t" + SetHidden(tiles, true) + " of " + tiles.Count + " tiles");
+            var triangles = all.Where(IsTriangle).ToList();
+            if (trianglesLed) Console.WriteLine("HIDDEN FOR STR\t" + SetHidden(triangles, true) + " of " + triangles.Count + " triangle LED panels (" + TrianglePanel + ", --triangles-led)");
             if (!Step(doc, str)) rc = 1;
             SetHidden(tiles, false);
+            SetHidden(triangles, false);
             Stage("STR STEP");
 
             // LED: hide everything that has no tile in it
@@ -809,6 +823,8 @@ static class SwSestp2
             Console.WriteLine("STR PRODUCTS\t" + ps.Count + "\tDL_APEX among them: " + ps.Keys.Count(k => k.StartsWith("DL_APEX", StringComparison.OrdinalIgnoreCase)));
             Console.WriteLine("LED PRODUCTS\t" + pl.Count + "\t" + string.Join(", ", pl.Keys.OrderBy(k => k)));
             if (ps.Keys.Any(k => k.StartsWith("DL_APEX", StringComparison.OrdinalIgnoreCase))) { Console.WriteLine("PROBLEM\tthe STR file still has DL_APEX tiles: hidden components were exported"); rc = 1; }
+            if (trianglesLed && ps.Keys.Any(k => k.StartsWith("250x250_TRIANGLE_PANEL", StringComparison.OrdinalIgnoreCase))) { Console.WriteLine("PROBLEM\tthe STR file still has triangle LED panels: hidden components were exported"); rc = 1; }
+            if (trianglesLed) Console.WriteLine("LED TRIANGLES\t" + pl.Keys.Count(k => k.StartsWith("250x250_TRIANGLE_PANEL", StringComparison.OrdinalIgnoreCase)) + " triangle panel product(s) in the LED file");
             Stage("STEP products");
         }
         // steel for the axis and end-steel lines: top-level components with no tile in them
@@ -820,10 +836,11 @@ static class SwSestp2
 
     static int Main(string[] a)
     {
-        if (a.Length < 2) { Console.Error.WriteLine("Usage: SwSestp2 count|square <part> [--configs-file <txt>] | xforms <asm> <config> <out.txt> | export <asm> <config> <outDir> <name> [--plain] [--full-check]"); return 2; }
+        if (a.Length < 2) { Console.Error.WriteLine("Usage: SwSestp2 count|square <part> [--configs-file <txt>] | xforms <asm> <config> <out.txt> | export <asm> <config> <outDir> <name> [--plain] [--full-check] [--triangles-led]"); return 2; }
         if (a.Contains("--plain-shape")) { plainShape = true; a = a.Where(x => x != "--plain-shape").ToArray(); }
         if (a.Contains("--plain")) { plainRun = true; a = a.Where(x => x != "--plain").ToArray(); }
         if (a.Contains("--full-check")) { fullCheck = true; a = a.Where(x => x != "--full-check").ToArray(); }
+        if (a.Contains("--triangles-led")) { trianglesLed = true; a = a.Where(x => x != "--triangles-led").ToArray(); }
         int cfi = Array.IndexOf(a, "--configs-file");
         if (cfi >= 0)
         {
